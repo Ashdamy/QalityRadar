@@ -168,7 +168,7 @@ Medir la reusabilidad exigiría un grafo de dependencias entre módulos; la capa
 
 ### Con métricas de SonarCloud
 
-En un análisis de repositorio terminado, el usuario puede escribir la clave de un proyecto **público** de SonarCloud y pulsar *Importar métricas*. QalitiRadar no ejecuta nada: lee de `https://sonarcloud.io/api/measures/component` lo que SonarCloud ya calculó (cobertura, duplicación, deuda técnica y su calificación A–E, complejidad cognitiva y líneas de código). Se guardan en el análisis con la fecha de importación (migración 0024) y la mantenibilidad se repuntúa:
+En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar`) acepta la clave de un proyecto **público** de SonarCloud. El informe web no lo ofrece. QalitiRadar no ejecuta nada: lee de `https://sonarcloud.io/api/measures/component` lo que SonarCloud ya calculó (cobertura, duplicación, deuda técnica y su calificación A–E, complejidad cognitiva y líneas de código). Se guardan en el análisis con la fecha de importación (migración 0024) y la mantenibilidad se repuntúa:
 
 | Subcaracterística | Origen | Fórmula | Puntos |
 |---|---|---|---|

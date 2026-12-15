@@ -30,10 +30,10 @@ export const COLOR_VEREDICTO: Record<Veredicto["nivel"], string> = {
   no_apto: "#f58c78",
 };
 
-export const SEVERIDAD: Record<AnalysisFinding["severity"], { nombre: string; color: string }> = {
-  critical: { nombre: "Crítico", color: "#f58c78" },
-  high: { nombre: "Alto", color: "#f58c78" },
-  medium: { nombre: "Medio", color: "#f1c860" },
-  low: { nombre: "Bajo", color: "#a9b8d3" },
-  info: { nombre: "Informativo", color: "#a9b8d3" },
+export const SEVERIDAD: Record<AnalysisFinding["severity"], { gravedad: string; color: string }> = {
+  critical: { gravedad: "Crítica", color: "#f58c78" },
+  high: { gravedad: "Alta", color: "#f58c78" },
+  medium: { gravedad: "Media", color: "#f1c860" },
+  low: { gravedad: "Baja", color: "#a9b8d3" },
+  info: { gravedad: "Informativa", color: "#a9b8d3" },
 };

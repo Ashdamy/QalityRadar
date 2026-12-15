@@ -1,8 +1,6 @@
-import type { ReactNode } from "react";
 import type { AnalysisDimension, Subcaracteristica } from "@/lib/api";
-import { Flecha } from "@/components/Flecha";
 import { colorDeNota } from "@/lib/calificacion";
-import { dimensionLabel, esIndicadorDeSalud, splitDimensionName } from "@/lib/dimensiones";
+import { dimensionLabel, esIndicadorDeSalud } from "@/lib/dimensiones";
 
 // De dónde sale cada parte de la nota: SonarCloud o estimado en
 // mantenibilidad; Lighthouse o axe-core donde puede venir del navegador real.
@@ -17,118 +15,65 @@ const ORIGEN: Record<NonNullable<Subcaracteristica["origin"]>, { texto: string; 
 
 function Desglose({ subs }: { subs: Subcaracteristica[] }) {
   return (
-    <ul className="mt-2 flex flex-col gap-[6px] border-l border-border pl-4">
-      {subs.map((s) => (
-        <li
-          key={s.name}
-          className="flex items-baseline justify-between gap-3 text-[13px] text-muted"
-        >
-          <span>
-            {s.name}
-            {!s.iso && (
-              <span
-                className="ml-2 rounded-[4px] border border-border px-[5px] text-[10.5px] text-muted"
-                title="Suma puntos, pero no es una subcaracterística de ISO/IEC 25010"
-              >
-                no es ISO
+    <ul className="mt-2 flex flex-col gap-[10px] text-[14px] text-text/80">
+      {subs.map((s) => {
+        const parte = s.measured && s.max ? ((s.earned ?? 0) / s.max) * 100 : null;
+        return (
+          <li key={s.name} className="flex items-center gap-3">
+            <span className="min-w-0 flex-1 leading-[1.35]">
+              <span className="inline-block first-letter:uppercase">{s.name}</span>
+              {!s.iso && (
+                <span
+                  className="ml-2 whitespace-nowrap rounded-[4px] border border-border px-[5px] text-[11.5px]"
+                  title="Suma puntos, pero no es una subcaracterística de ISO/IEC 25010"
+                >
+                  no es ISO
+                </span>
+              )}
+              {s.origin && (
+                <span
+                  className={`ml-2 whitespace-nowrap rounded-[4px] border px-[5px] text-[11.5px] ${
+                    ["sonarcloud", "lighthouse", "axe-core"].includes(s.origin)
+                      ? "border-accent text-accent"
+                      : "border-border"
+                  }`}
+                  title={ORIGEN[s.origin].ayuda}
+                >
+                  {ORIGEN[s.origin].texto}
+                </span>
+              )}
+            </span>
+            {parte !== null && (
+              <span className="h-[6px] w-[80px] shrink-0 overflow-hidden rounded-full bg-border" aria-hidden="true">
+                <span
+                  className="block h-full"
+                  style={{ width: `${Math.min(100, parte)}%`, background: colorDeNota(parte) }}
+                />
               </span>
             )}
-            {s.origin && (
-              <span
-                className={`ml-2 rounded-[4px] border px-[5px] text-[10.5px] ${
-                  ["sonarcloud", "lighthouse", "axe-core"].includes(s.origin)
-                    ? "border-accent text-accent"
-                    : "border-border text-muted"
-                }`}
-                title={ORIGEN[s.origin].ayuda}
-              >
-                {ORIGEN[s.origin].texto}
-              </span>
-            )}
-          </span>
-          <span className="shrink-0 font-mono">
-            {s.measured ? `${s.earned}/${s.max}` : s.origin ? "—" : "sin medir"}
-          </span>
-        </li>
-      ))}
+            <span className="min-w-[58px] shrink-0 text-right tabular-nums">
+              {s.measured ? `${s.earned} de ${s.max}` : s.origin ? "—" : "sin medir"}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-/** Las partes medidas de una característica, en una línea: "integridad 9/34, …". */
-function partes(subs: Subcaracteristica[]): string {
-  const medidas = subs.filter((s) => s.measured);
-  const texto = medidas.map((s) => `${s.name} ${s.earned}/${s.max}`).join(", ");
-  return texto.charAt(0).toUpperCase() + texto.slice(1);
-}
-
 /**
- * Cada característica con su nota, su barra y, desplegable, el desglose por
- * subcaracterística; la peor va primero. Los indicadores de salud van aparte,
- * en `IndicadorDeSalud`.
+ * De dónde sale la nota de una característica: su desglose por
+ * subcaracterística. Los análisis antiguos no lo traen y enseñan solo la nota.
  */
-export function DimensionesDetalle({
-  dimensions: todas,
-  extra = {},
-}: {
-  dimensions: AnalysisDimension[];
-  // Contenido adicional dentro del desplegable de una dimensión, por nombre
-  // (hoy, la importación de SonarCloud en mantenibilidad).
-  extra?: Record<string, ReactNode>;
-}) {
-  const dimensions = todas
-    .filter((d) => !esIndicadorDeSalud(d.name))
-    .sort((a, b) => a.score - b.score);
-
+export function Caracteristica({ dimension }: { dimension: AnalysisDimension }) {
+  const subs = dimension.subcharacteristics ?? [];
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      {dimensions.map((d) => {
-        // Sin el origen: en el combinado ya lo dice el título del grupo.
-        const nombre = dimensionLabel(splitDimensionName(d.name).base);
-        const subs = d.subcharacteristics ?? [];
-        // Los análisis anteriores al desglose no lo traen: solo la barra, salvo
-        // que haya algo más que enseñar dentro (la importación de SonarCloud).
-        const desplegable = subs.length > 0 || !!extra[d.name];
-
-        const fila = (
-          <>
-            <span className="flex items-baseline justify-between gap-3">
-              <span className="text-[15.5px] font-medium">{nombre}</span>
-              <span className="flex items-center gap-2 text-[17px] font-semibold tabular-nums">
-                {d.score.toFixed(0)}
-                {desplegable && (
-                  <Flecha className="group-open:rotate-180" />
-                )}
-              </span>
-            </span>
-            <span className="mt-2 block h-2 overflow-hidden rounded-full bg-surface2">
-              <span
-                className="block h-full"
-                style={{
-                  width: `${Math.max(0, Math.min(100, d.score))}%`,
-                  background: colorDeNota(d.score),
-                }}
-              />
-            </span>
-            {subs.length > 0 && (
-              <span className="mt-[6px] block text-[13.5px] leading-[1.5] text-muted">{partes(subs)}</span>
-            )}
-          </>
-        );
-
-        if (!desplegable) return <div key={d.name}>{fila}</div>;
-
-        return (
-          <details key={d.name} className="group">
-            <summary className="cursor-pointer list-none rounded-[6px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-              {fila}
-            </summary>
-            {subs.length > 0 && <Desglose subs={subs} />}
-            {extra[d.name]}
-          </details>
-        );
-      })}
-    </div>
+    <section aria-label="De dónde sale la nota">
+      <h3 className="text-[15px] font-semibold">
+        {dimensionLabel(dimension.name)}: {Math.round(dimension.score)} de 100
+      </h3>
+      {subs.length > 0 && <Desglose subs={subs} />}
+    </section>
   );
 }
 

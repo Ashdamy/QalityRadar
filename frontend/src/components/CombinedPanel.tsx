@@ -49,38 +49,43 @@ function ScoreSide({ label, score, hint }: { label: string; score: number | null
   );
 }
 
+/**
+ * Si los dos lados no son el mismo proyecto, todo lo demás se lee de otra
+ * manera: este aviso va antes que nada.
+ */
+export function AvisoDeCorrespondencia({ combined }: { combined: Combined }) {
+  const correspondencia = combined.correspondence;
+  if (!correspondencia?.warning) return null;
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-[10px] rounded-[14px] border border-[oklch(0.80_0.14_85)] bg-[oklch(0.80_0.14_85/0.07)] p-[14px_16px]"
+    >
+      <WarningIcon />
+      <div>
+        <h3 className="mb-[4px] text-[15px] font-semibold text-[oklch(0.80_0.14_85)]">
+          {correspondencia.kind === "no_deployment"
+            ? "No hay aplicación desplegada en esa dirección"
+            : "El repositorio y la dirección podrían no corresponder"}
+        </h3>
+        <p className="text-[14px] leading-[1.55] text-muted">{correspondencia.warning}</p>
+        <ul className="mt-[8px] flex flex-col gap-[3px]">
+          {correspondencia.reasons.map((motivo) => (
+            <li key={motivo} className="text-[13.5px] leading-[1.5] text-muted">
+              · {motivo}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 export function CombinedPanel({ combined }: { combined: Combined }) {
-  const { correspondence: correspondencia } = combined;
   const delta = combined.delta;
 
   return (
     <div className="flex flex-col gap-4">
-      {/* El aviso va primero: si los dos lados no son el mismo proyecto, todo
-          lo que viene debajo se lee de otra manera. */}
-      {correspondencia?.warning && (
-        <div
-          role="alert"
-          className="flex items-start gap-[10px] rounded-[14px] border border-[oklch(0.80_0.14_85)] bg-[oklch(0.80_0.14_85/0.07)] p-[14px_16px]"
-        >
-          <WarningIcon />
-          <div>
-            <h3 className="mb-[4px] text-[15px] font-semibold text-[oklch(0.80_0.14_85)]">
-              {correspondencia.kind === "no_deployment"
-                ? "No hay aplicación desplegada en esa dirección"
-                : "El repositorio y la dirección podrían no corresponder"}
-            </h3>
-            <p className="text-[14px] leading-[1.55] text-muted">{correspondencia.warning}</p>
-            <ul className="mt-[8px] flex flex-col gap-[3px]">
-              {correspondencia.reasons.map((motivo) => (
-                <li key={motivo} className="text-[13.5px] leading-[1.5] text-muted">
-                  · {motivo}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
-
       {/* Comparación de las dos notas. */}
       <div className="rounded-[14px] border border-border bg-surface">
         <div className="flex items-stretch divide-x divide-border">

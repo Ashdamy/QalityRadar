@@ -1,39 +1,118 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Flecha } from "@/components/Flecha";
-import type { Analysis, Arreglo } from "@/lib/api";
+import { useState, type ReactNode } from "react";
+import type { Arreglo } from "@/lib/api";
 import { SEVERIDAD } from "@/lib/calificacion";
 import { dimensionLabel } from "@/lib/dimensiones";
-import { puntosDe } from "@/lib/simulacion";
+import { esGrave } from "@/lib/simulacion";
 
-type Orden = "gravedad" | "puntos";
-
-const ORDENES: { id: Orden; texto: string }[] = [
-  { id: "gravedad", texto: "Por gravedad" },
-  { id: "puntos", texto: "Por puntos" },
-];
-
-// Un proyecto con cientos de archivos afectados no debe convertir una fila en
-// una página entera.
+// Un proyecto con cientos de archivos afectados no debe convertir el detalle
+// en una página entera.
 const MAX_LUGARES = 6;
 
 const unDecimal = new Intl.NumberFormat("es", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-function conSigno(puntos: number): string {
-  return `+${unDecimal.format(puntos)}`;
+const GRUPOS: { titulo: string; color: string; incluye: (a: Arreglo) => boolean }[] = [
+  { titulo: "Graves, para empezar", color: SEVERIDAD.high.color, incluye: esGrave },
+  { titulo: "Medios", color: SEVERIDAD.medium.color, incluye: (a) => a.severity === "medium" },
+  {
+    titulo: "Leves, cuando puedas",
+    color: SEVERIDAD.low.color,
+    incluye: (a) => a.severity === "low" || a.severity === "info",
+  },
+];
+
+/** Por debajo de esto el redondeo enseñaría "+0,0". */
+function suma(puntos: number): boolean {
+  return puntos > 0.05;
 }
 
-const BOTON =
-  "min-h-11 cursor-pointer rounded-[8px] px-[14px] text-[14px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+function Puntos({ puntos }: { puntos: number }) {
+  if (!suma(puntos)) return <span className="shrink-0 text-[13.5px] text-muted">no suma</span>;
+  return (
+    <span className="min-w-[42px] shrink-0 text-right font-semibold tabular-nums text-[#7fd99a]">
+      +{unDecimal.format(puntos)}
+      <span className="sr-only"> puntos</span>
+    </span>
+  );
+}
 
-function Lista({ titulo, elementos, mono }: { titulo: string; elementos: string[]; mono?: boolean }) {
+/**
+ * Los arreglos, agrupados por gravedad. Con `desplegable`, el elegido enseña su
+ * detalle (`detalle`) bajo la fila; sin él, el detalle va en un panel aparte.
+ */
+export function ListaDeArreglos({
+  arreglos,
+  puntos,
+  elegido,
+  onElegir,
+  desplegable,
+  detalle,
+}: {
+  arreglos: Arreglo[];
+  // Nulo si no se pueden calcular.
+  puntos: Map<string, number> | null;
+  elegido: string | null;
+  onElegir: (id: string) => void;
+  desplegable: boolean;
+  detalle?: ReactNode;
+}) {
+  return (
+    <>
+      {GRUPOS.map((g) => {
+        const suyos = arreglos.filter(g.incluye);
+        if (suyos.length === 0) return null;
+        return (
+          <div key={g.titulo}>
+            <h3 className="mb-2 text-[14.5px] font-semibold" style={{ color: g.color }}>
+              {g.titulo}
+            </h3>
+            <ul className="flex flex-col gap-[6px]">
+              {suyos.map((a) => {
+                const activo = a.id === elegido;
+                return (
+                  <li
+                    key={a.id}
+                    id={`arreglo-${a.id}`}
+                    className={`scroll-my-4 rounded-[10px] ${
+                      activo ? "bg-accentDim/50 shadow-[inset_0_0_0_1.5px_var(--accent)]" : "bg-surface"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onElegir(a.id)}
+                      {...(desplegable ? { "aria-expanded": activo } : { "aria-current": activo })}
+                      className={`flex min-h-[54px] w-full cursor-pointer items-center gap-[14px] rounded-[10px] px-4 py-2 text-left text-[15.5px] leading-[1.35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                        activo ? "" : "hover:bg-surface2"
+                      }`}
+                    >
+                      <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
+                        <span className="font-medium [overflow-wrap:anywhere]">{a.title}</span>
+                        <span className="text-[14px] text-text/70">{dimensionLabel(a.dimension)}</span>
+                      </span>
+                      {puntos && <Puntos puntos={puntos.get(a.id) ?? 0} />}
+                    </button>
+                    {activo && desplegable && (
+                      <div className="flex flex-col gap-4 px-4 pb-[18px] pt-1">{detalle}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function Lugares({ titulo, elementos, mono }: { titulo: string; elementos: string[]; mono?: boolean }) {
   if (elementos.length === 0) return null;
   const resto = elementos.length - MAX_LUGARES;
   return (
     <div>
-      <h4 className="text-[13.5px] font-semibold">{titulo}</h4>
-      <ul className={`mt-1 flex flex-col gap-1 text-[13.5px] text-muted ${mono ? "font-mono" : ""}`}>
+      <h3 className="text-[15px] font-semibold">{titulo}</h3>
+      <ul className={`mt-1 flex flex-col gap-1 text-[13.5px] text-text/80 ${mono ? "font-mono" : ""}`}>
         {elementos.slice(0, MAX_LUGARES).map((e, i) => (
           <li key={`${e}-${i}`} className="[overflow-wrap:anywhere]">
             {e}
@@ -48,8 +127,8 @@ function Lista({ titulo, elementos, mono }: { titulo: string; elementos: string[
 function Codigo({ codigo }: { codigo: string }) {
   const [copiado, setCopiado] = useState(false);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-[10px] rounded-[10px] border border-border bg-panel py-3 pl-4 pr-3">
-      <code className="min-w-0 flex-[1_1_200px] whitespace-pre-wrap font-mono text-[13.5px] leading-[1.6] text-[#c9e9eb] [overflow-wrap:anywhere]">
+    <div className="mt-2 flex flex-col gap-[10px]">
+      <code className="block whitespace-pre-wrap rounded-[10px] bg-panel p-4 font-mono text-[14px] leading-[1.6] text-[#c9e9eb] [overflow-wrap:anywhere]">
         {codigo}
       </code>
       <button
@@ -64,177 +143,86 @@ function Codigo({ codigo }: { codigo: string }) {
             // seleccionarlo: no se dice "Copiado" si no se ha copiado.
           }
         }}
-        className={`${BOTON} border border-border font-medium hover:bg-surface2`}
+        className="min-h-11 cursor-pointer rounded-[8px] bg-accent px-4 text-[14.5px] font-semibold text-onAccent hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        {copiado ? "Copiado" : "Copiar"}
+        {copiado ? "Copiado" : "Copiar código"}
       </button>
     </div>
   );
 }
 
-function Fila({
+/** Qué pasa, por qué importa y cómo se arregla. */
+export function DetalleDeArreglo({
   arreglo,
   puntos,
-  simulable,
-  abierto,
-  onAbrir,
+  conTitulo,
 }: {
   arreglo: Arreglo;
-  puntos: number;
-  simulable: boolean;
-  abierto: boolean;
-  onAbrir: () => void;
+  // Nulo si no se pueden calcular.
+  puntos: number | null;
+  // Desplegado en la lista, el título y los puntos ya los lleva la fila.
+  conTitulo: boolean;
 }) {
   const severidad = SEVERIDAD[arreglo.severity];
-  const idDetalle = `detalle-${arreglo.id}`;
   return (
-    <li className="border-b border-border last:border-b-0">
-      <button
-        type="button"
-        onClick={onAbrir}
-        aria-expanded={abierto}
-        aria-controls={abierto ? idDetalle : undefined}
-        className="flex w-full cursor-pointer items-center gap-[14px] px-5 py-[14px] text-left hover:bg-surface2/50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-medium leading-[1.35] [overflow-wrap:anywhere]">
+    <>
+      {conTitulo && (
+        <>
+          <h2 className="text-[24px] font-semibold leading-[1.25] tracking-[-0.01em] [overflow-wrap:anywhere]">
             {arreglo.title}
-          </span>
-          <span className="mt-[3px] block text-[13.5px] text-muted">
-            <span className="font-semibold" style={{ color: severidad.color }}>
-              {severidad.nombre}
-            </span>{" "}
-            · {dimensionLabel(arreglo.dimension)}
-            {arreglo.requires && " · necesita HTTPS primero"}
-          </span>
-        </span>
-        {simulable &&
-          (puntos > 0.05 ? (
-            <span className="shrink-0 text-[16px] font-semibold tabular-nums text-[#7fd99a]">
-              {conSigno(puntos)}
-              <span className="sr-only"> puntos</span>
-            </span>
-          ) : (
-            <span className="shrink-0 text-[13.5px] text-muted">no suma</span>
-          ))}
-        <Flecha className={abierto ? "rotate-180" : ""} />
-      </button>
+          </h2>
+          <dl className="flex gap-[10px]">
+            <div className="flex-1 rounded-[10px] bg-surface2 px-[14px] py-3">
+              <dt className="text-[13px] text-text/75">Gravedad</dt>
+              <dd className="text-[17px] font-semibold" style={{ color: severidad.color }}>
+                {severidad.gravedad}
+              </dd>
+            </div>
+            {puntos !== null && (
+              <div className="flex-1 rounded-[10px] bg-surface2 px-[14px] py-3">
+                <dt className="text-[13px] text-text/75">Al arreglarlo</dt>
+                <dd className={`text-[17px] font-semibold ${suma(puntos) ? "text-[#7fd99a]" : ""}`}>
+                  {suma(puntos) ? `+${unDecimal.format(puntos)} puntos` : "No suma"}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </>
+      )}
 
-      {abierto && (
-        <div
-          id={idDetalle}
-          className="flex flex-col gap-[14px] px-5 pb-[22px] pt-[2px]"
-        >
-          <p className="max-w-[62ch] text-[15px] leading-[1.6] text-text/85 [overflow-wrap:anywhere]">
-            {arreglo.description}
-          </p>
+      <div>
+        <h3 className="text-[15px] font-semibold">Por qué importa</h3>
+        <p className="mt-1 text-[15.5px] leading-[1.6] text-text/85 [overflow-wrap:anywhere]">
+          {arreglo.description}
+        </p>
+      </div>
+
+      {(arreglo.recommendation || arreglo.code) && (
+        <div>
+          <h3 className="text-[15px] font-semibold">Cómo se arregla</h3>
           {arreglo.recommendation && (
-            <p className="max-w-[62ch] text-[15px] leading-[1.6] text-text/85 [overflow-wrap:anywhere]">
-              <strong className="font-semibold text-text">Qué hacer: </strong>
+            <p className="mt-1 text-[15.5px] leading-[1.6] text-text/85 [overflow-wrap:anywhere]">
               {arreglo.recommendation}
             </p>
           )}
-          {arreglo.code && <Codigo codigo={arreglo.code} />}
+          {/* `key`: al pasar a otro arreglo, el botón no sigue en "Copiado". */}
+          {arreglo.code && <Codigo key={arreglo.id} codigo={arreglo.code} />}
+          {arreglo.requires && (
+            <p className="mt-2 text-[14px] leading-[1.6] text-text/80">
+              Antes hay que servir la página por HTTPS: sin eso, este arreglo no suma.
+            </p>
+          )}
           {arreglo.caution && (
-            <p className="max-w-[62ch] text-[14px] leading-[1.6] text-muted">
+            <p className="mt-2 text-[14px] leading-[1.6] text-text/80">
               <strong className="font-semibold text-[#f1c860]">Ojo: </strong>
               {arreglo.caution}
             </p>
           )}
-          <Lista titulo="Casos" elementos={arreglo.items} />
-          <Lista titulo="Dónde" elementos={arreglo.places} mono />
         </div>
       )}
-    </li>
-  );
-}
 
-/** Los puntos de lo leve no se notan mientras quede algo grave: se avisa. */
-function avisoDeTope(arreglos: Arreglo[]): string {
-  if (arreglos.some((a) => a.severity === "critical"))
-    return " Mientras quede un problema crítico, la nota no pasa de 40.";
-  if (arreglos.some((a) => a.severity === "high"))
-    return " Mientras quede un problema alto, la nota no pasa de 70.";
-  return "";
-}
-
-/**
- * Qué arreglar: una sola lista, con los puntos que suma cada cosa. Si los
- * puntos no se pueden calcular, queda la lista sin ellos.
- */
-export function Arreglos({ analysis }: { analysis: Analysis }) {
-  const arreglos = useMemo(() => analysis.fixes ?? [], [analysis.fixes]);
-  const simulable = analysis.simulable ?? false;
-  const [orden, setOrden] = useState<Orden>("gravedad");
-  const [abierto, setAbierto] = useState<string | null>(arreglos[0]?.id ?? null);
-
-  const puntos = useMemo(
-    () => new Map(arreglos.map((a) => [a.id, puntosDe(analysis, a)])),
-    [analysis, arreglos],
-  );
-  const lista =
-    // El backend ya los manda por gravedad.
-    orden === "gravedad"
-      ? arreglos
-      : [...arreglos].sort((a, b) => (puntos.get(b.id) ?? 0) - (puntos.get(a.id) ?? 0));
-
-  if (arreglos.length === 0) {
-    return (
-      <section aria-labelledby="que-arreglar" className="mx-auto w-full max-w-[860px]">
-        <h2 id="que-arreglar" className="text-[24px] font-semibold">
-          Qué arreglar
-        </h2>
-        <p className="mt-1 text-[15px] text-muted">No encontramos ningún problema en lo que medimos.</p>
-      </section>
-    );
-  }
-
-  return (
-    <section aria-labelledby="que-arreglar" className="mx-auto flex w-full max-w-[860px] flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-[14px]">
-        <div className="flex-[1_1_300px]">
-          <h2 id="que-arreglar" className="text-[24px] font-semibold">
-            Qué arreglar
-          </h2>
-          <p className="mt-1 text-[15px] text-muted">
-            {simulable
-              ? `A la derecha, los puntos que suma cada arreglo.${avisoDeTope(arreglos)}`
-              : "No se puede calcular cuánto suma cada arreglo en este análisis. Si lo repites, quizá sí."}
-          </p>
-        </div>
-        {simulable && arreglos.length > 1 && (
-          <div
-            role="group"
-            aria-label="Ordenar"
-            className="flex gap-1 rounded-[10px] border border-border bg-panel p-1"
-          >
-            {ORDENES.map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                aria-pressed={orden === o.id}
-                onClick={() => setOrden(o.id)}
-                className={`${BOTON} font-medium ${orden === o.id ? "bg-surface2 text-text" : "text-muted hover:text-text"}`}
-              >
-                {o.texto}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <ul className="overflow-hidden rounded-[14px] border border-border bg-surface">
-        {lista.map((a) => (
-          <Fila
-            key={a.id}
-            arreglo={a}
-            puntos={puntos.get(a.id) ?? 0}
-            simulable={simulable}
-            abierto={abierto === a.id}
-            onAbrir={() => setAbierto(abierto === a.id ? null : a.id)}
-          />
-        ))}
-      </ul>
-    </section>
+      <Lugares titulo="Casos" elementos={arreglo.items} />
+      <Lugares titulo="Dónde" elementos={arreglo.places} mono />
+    </>
   );
 }

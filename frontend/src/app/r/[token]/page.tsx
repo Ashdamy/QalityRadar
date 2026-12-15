@@ -41,20 +41,22 @@ export default function SharedReportPage({
         <span className="text-[13px] text-muted">Informe compartido</span>
       </div>
 
-      <div className="mx-auto flex w-full max-w-[1160px] flex-1 flex-col px-5 pb-[72px] pt-10 sm:px-6">
-        {error && (
-          <div className="mx-auto w-full max-w-[560px] rounded-[16px] border border-border bg-surface p-8 text-center">
-            <p className="text-[15px]">{error}</p>
-            <p className="mt-2 text-[14px] text-muted">Pide a quien te lo envió que genere uno nuevo.</p>
-          </div>
-        )}
+      {analysis ? (
+        <Informe analysis={analysis} compartido />
+      ) : (
+        <div className="mx-auto flex w-full max-w-[1160px] flex-1 flex-col px-5 pb-[72px] pt-10 sm:px-6">
+          {error && (
+            <div className="mx-auto w-full max-w-[560px] rounded-[16px] border border-border bg-surface p-8 text-center">
+              <p className="text-[15px]">{error}</p>
+              <p className="mt-2 text-[14px] text-muted">Pide a quien te lo envió que genere uno nuevo.</p>
+            </div>
+          )}
 
-        {!error && !analysis && (
-          <Cargando className="justify-center pt-16 text-[15px] text-muted">Cargando informe…</Cargando>
-        )}
-
-        {analysis && <Informe analysis={analysis} compartido />}
-      </div>
+          {!error && (
+            <Cargando className="justify-center pt-16 text-[15px] text-muted">Cargando informe…</Cargando>
+          )}
+        </div>
+      )}
     </main>
   );
 }

@@ -65,17 +65,12 @@ test("captura el recorrido completo", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Qué arreglar" })).toBeVisible({
     timeout: 180_000,
   });
-  await page.waitForTimeout(600); // deja asentar el radar antes de disparar
+  await page.waitForTimeout(600); // deja asentar la página antes de disparar
   await guardar(page, "04-resultado-del-analisis");
 
-  // Segunda toma con el radar y las dimensiones a la vista: es lo que de
-  // verdad enseña que el analisis mide algo.
-  // scrollIntoViewIfNeeded no baja si considera que ya se ve un poco, y el
-  // radar quedaba fuera de cuadro. Se centra a mano.
-  await page
-    .getByRole("heading", { name: "De dónde sale la nota" })
-    .evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.waitForTimeout(500);
+  // Segunda toma con una característica elegida: enseña de dónde sale su nota.
+  await page.getByRole("button", { name: /^Seguridad/ }).click();
+  await page.waitForTimeout(300);
   await guardar(page, "04b-dimensiones");
 
   // 5. Enlace público

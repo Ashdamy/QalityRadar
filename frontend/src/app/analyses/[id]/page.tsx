@@ -224,58 +224,60 @@ export default function AnalysisPage({ params }: { params: Promise<{ id: string 
         </div>
       </div>
 
-      <div className="mx-auto flex w-full max-w-[1160px] flex-1 flex-col px-5 pb-[72px] pt-10 sm:px-6">
-        {accionError && (
-          <p role="alert" className="mb-5 text-center text-[14px] text-[#f58c78]">
-            {accionError}
-          </p>
-        )}
+      {!error && analysis?.status === "completed" ? (
+        <Informe
+          // Cada informe empieza de cero, aunque se llegue desde otro.
+          key={analysis.id}
+          analysis={analysis}
+          onAnalysisChange={setAnalysis}
+          onRepetir={analysis.repository_id || analysis.target_url ? () => repetir(analysis) : undefined}
+        />
+      ) : (
+        <div className="mx-auto flex w-full max-w-[1160px] flex-1 flex-col px-5 pb-[72px] pt-10 sm:px-6">
+          {accionError && (
+            <p role="alert" className="mb-5 text-center text-[14px] text-[#f58c78]">
+              {accionError}
+            </p>
+          )}
 
-        {error ? (
-          <div className="mx-auto w-full max-w-[560px] rounded-[16px] border border-border bg-surface p-8 text-center">
-            <p role="alert" className="text-[15px]">
-              {error}
-            </p>
-            <Link href="/analyses" className="mt-3 inline-block text-[15px] text-accent underline underline-offset-2">
-              Ir a tus análisis
-            </Link>
-          </div>
-        ) : !analysis ? (
-          <Cargando className="justify-center pt-16 text-[15px] text-muted">Cargando el análisis…</Cargando>
-        ) : analysis.status === "completed" ? (
-          <Informe
-            // Cada informe empieza de cero, aunque se llegue desde otro.
-            key={analysis.id}
-            analysis={analysis}
-            onAnalysisChange={setAnalysis}
-            onRepetir={analysis.repository_id || analysis.target_url ? () => repetir(analysis) : undefined}
-          />
-        ) : fallo ? (
-          <section className="mx-auto w-full max-w-[560px] rounded-[16px] border border-border bg-surface p-6 sm:p-8">
-            <h1 className="text-[24px] font-semibold tracking-[-0.01em]">{fallo.titulo}</h1>
-            <p className="mt-1 text-[14px] text-muted [overflow-wrap:anywhere]">{tituloDelInforme(analysis)}</p>
-            <p className="mt-4 text-[15px] leading-[1.6] text-text/85 [overflow-wrap:anywhere]">
-              {analysis.error_message || fallo.texto}
-            </p>
-            <PrimaryButton
-              type="button"
-              disabled={ocupado}
-              onClick={() => actuar(retryAnalysis)}
-              className="mt-6"
-              style={{ padding: "11px 20px" }}
-            >
-              {ocupado ? "Reintentando…" : "Reintentar"}
-            </PrimaryButton>
-          </section>
-        ) : (
-          <Progreso
-            analysis={analysis}
-            lento={lento}
-            ocupado={ocupado}
-            onCancelar={() => actuar(cancelAnalysis)}
-          />
-        )}
-      </div>
+          {error ? (
+            <div className="mx-auto w-full max-w-[560px] rounded-[16px] border border-border bg-surface p-8 text-center">
+              <p role="alert" className="text-[15px]">
+                {error}
+              </p>
+              <Link href="/analyses" className="mt-3 inline-block text-[15px] text-accent underline underline-offset-2">
+                Ir a tus análisis
+              </Link>
+            </div>
+          ) : !analysis ? (
+            <Cargando className="justify-center pt-16 text-[15px] text-muted">Cargando el análisis…</Cargando>
+          ) : fallo ? (
+            <section className="mx-auto w-full max-w-[560px] rounded-[16px] border border-border bg-surface p-6 sm:p-8">
+              <h1 className="text-[24px] font-semibold tracking-[-0.01em]">{fallo.titulo}</h1>
+              <p className="mt-1 text-[14px] text-muted [overflow-wrap:anywhere]">{tituloDelInforme(analysis)}</p>
+              <p className="mt-4 text-[15px] leading-[1.6] text-text/85 [overflow-wrap:anywhere]">
+                {analysis.error_message || fallo.texto}
+              </p>
+              <PrimaryButton
+                type="button"
+                disabled={ocupado}
+                onClick={() => actuar(retryAnalysis)}
+                className="mt-6"
+                style={{ padding: "11px 20px" }}
+              >
+                {ocupado ? "Reintentando…" : "Reintentar"}
+              </PrimaryButton>
+            </section>
+          ) : (
+            <Progreso
+              analysis={analysis}
+              lento={lento}
+              ocupado={ocupado}
+              onCancelar={() => actuar(cancelAnalysis)}
+            />
+          )}
+        </div>
+      )}
     </main>
   );
 }

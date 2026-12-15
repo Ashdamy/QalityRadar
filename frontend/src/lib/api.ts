@@ -215,14 +215,6 @@ export interface Subcaracteristica {
   origin?: "sonarcloud" | "qalitiradar" | "estimado" | "sin_medir" | "lighthouse" | "axe-core" | null;
 }
 
-export interface SonarImport {
-  project_key: string;
-  imported_at: string;
-  // coverage, duplicated_lines_density, sqale_index (minutos), sqale_rating
-  // (1 = A … 5 = E), cognitive_complexity y ncloc; solo las que había.
-  metrics: Record<string, number>;
-}
-
 export interface ViolacionAxe {
   id: string;
   impact: "critical" | "serious" | "moderate" | "minor";
@@ -324,8 +316,6 @@ export interface Analysis {
   coverage_notice?: string | null;
   // Nulo mientras el análisis no haya terminado bien.
   verdict?: Veredicto | null;
-  // Métricas importadas de SonarCloud, si las hay.
-  sonar?: SonarImport | null;
   // Solo en análisis de URL con la medición en navegador activada.
   browser?: MedicionNavegador | null;
   fixes?: Arreglo[];
@@ -494,17 +484,6 @@ export interface AnalysisListItem {
 /** Los análisis de quien pregunta, del más reciente al más antiguo. */
 export function listAnalyses(limit = 20): Promise<AnalysisListItem[]> {
   return request<AnalysisListItem[]>(`/api/analyses?limit=${limit}`);
-}
-
-/**
- * Trae de SonarCloud las métricas de un proyecto público y devuelve el
- * análisis ya repuntuado.
- */
-export function importSonarMetrics(analysisId: string, projectKey: string): Promise<Analysis> {
-  return request<Analysis>(`/api/analyses/${analysisId}/sonar`, {
-    method: "POST",
-    body: JSON.stringify({ project_key: projectKey }),
-  });
 }
 
 /** Cancela uno en marcha y devuelve el hueco de cuota. */
