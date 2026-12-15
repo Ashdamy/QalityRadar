@@ -2,6 +2,7 @@
 
 **Mide la calidad de tu software con ISO/IEC 25010:2023: el código, la aplicación desplegada o ambos, y por qué no puntúan igual.**
 
+[![Auditoría de dependencias](https://github.com/Ashdamy/QalityRadar/actions/workflows/dependencias.yml/badge.svg?branch=main)](https://github.com/Ashdamy/QalityRadar/actions/workflows/dependencias.yml)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-3cc9d0)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-000000)
