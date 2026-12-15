@@ -1,8 +1,25 @@
 # QalitiRadar
 
+**Mide la calidad de tu software con ISO/IEC 25010:2023: el código, la aplicación desplegada o ambos, y por qué no puntúan igual.**
+
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-3cc9d0)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000)
+![ISO/IEC 25010:2023](https://img.shields.io/badge/ISO%2FIEC-25010%3A2023-5fd4da)
+
 Escáner de calidad de software basado en **ISO/IEC 25010:2023**. Analiza el código de un repositorio de GitHub, una aplicación ya desplegada, o ambos a la vez, y devuelve una puntuación por característica —con su desglose por subcaracterística—, hallazgos, riesgos y un plan de mejora priorizado.
 
 ![Resultado de un análisis](docs/screenshots/04-resultado-del-analisis.png)
+
+> **In English:** QalitiRadar is an open-source software quality scanner built on the ISO/IEC 25010:2023 quality model. It analyzes a public GitHub repository, a deployed web application, or both, and returns a score per quality characteristic, findings with concrete fixes, and a prioritized improvement plan. In combined mode it explains *why* the code and the production site score differently, for example when the hosting platform adds security headers the repository itself lacks. Untrusted code is never executed: analysis is static and runs in an isolated, network-less container. The interface and documentation are in Spanish.
+
+### Lo que lo hace distinto
+
+- **Código frente a producción.** No se limita a un lado: compara el repositorio con lo que de verdad llega a los usuarios y explica la diferencia.
+- **Los puntos se ganan.** Cada característica parte de cero y solo sube con evidencia; un hallazgo grave pone techo a la nota.
+- **Hallazgos accionables.** Cada uno dice por qué importa y cómo arreglarlo, y el plan de mejora los ordena por lo que ganarías.
+- **Seguro con código ajeno.** Nunca ejecuta lo que analiza; el aislamiento está verificado con pruebas reales contra Docker.
+- **Honesto con sus límites.** Lo que no mide lo dice, y la confianza del resultado baja en consecuencia.
 
 ---
 
@@ -97,7 +114,7 @@ Comprobar si algo cambió cuesta **una llamada a la API de GitHub y no descarga 
 
 - Docker y Docker Compose
 - Python 3.11 o superior
-- Node.js 20 o superior
+- Node.js 24 (npm 11): el `package-lock.json` está escrito con npm 11 y `npm ci` falla con npm 10
 
 ### 1. Servicios de datos
 
@@ -133,7 +150,7 @@ REDIS_URL=redis://localhost:6379/0
 
 ```bash
 cd backend
-pip install -r requirements.in
+pip install -r requirements.txt   # versiones exactas y con hash, las mismas que audita la CI
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
@@ -165,7 +182,7 @@ docker build -t qaliti/analyzer:latest ./analyzer
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -270,6 +287,16 @@ Los tres modos de análisis funcionan de principio a fin. Queda el despliegue en
 Las defensas que hacen falta para abrirlo al público están implementadas: verificación del correo, recuperación de contraseña, tope global de análisis simultáneos, límite de registros por IP, longitud mínima de contraseña, revocación real de sesión y `noindex` en los informes compartidos. Los detalles y qué ajustar según la máquina están en [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 Antes de abrirlo hay que rellenar los datos de la empresa en la política de privacidad y los términos, y conectar un servidor de correo de producción.
+
+## Contribuir
+
+Las contribuciones son bienvenidas, y no hace falta escribir código para ayudar:
+
+- **Prueba un análisis y cuéntalo.** Si una nota te parece injusta, abre un [issue](https://github.com/Ashdamy/QalityRadar/issues) con el repositorio o la URL que analizaste: así se calibra la escala.
+- **Propón una señal nueva** para una característica que hoy no se mide. [`docs/ISO_25010_MAPPING.md`](docs/ISO_25010_MAPPING.md) indica cuáles faltan.
+- **Código:** crea una rama desde `main`, añade pruebas para lo que cambies y comprueba que `pytest` pasa antes de abrir el pull request.
+
+Si el proyecto te resulta útil, una ⭐ ayuda a que otros lo encuentren.
 
 ## Licencia
 
