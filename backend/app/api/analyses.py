@@ -13,6 +13,8 @@ from app.models.deployed_app import DeployedApp
 from app.schemas.analysis import (
     AnalysisListItem,
     AnalysisOut,
+    AnteriorOut,
+    ArregloOut,
     CombinedOut,
     CorrespondenceOut,
     DimensionOut,
@@ -22,6 +24,7 @@ from app.schemas.analysis import (
     SonarImportIn,
     SonarOut,
 )
+from app.services.arreglos import calcular_arreglos
 from app.services.rate_limit_service import (
     RateLimitExceeded,
     check_and_reserve,
@@ -136,7 +139,42 @@ def get_analysis(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> AnalysisOut:
-    return serialize_analysis(db, _analisis_propio(db, analysis_id, current_user))
+    return serialize_para_su_dueno(db, _analisis_propio(db, analysis_id, current_user))
+
+
+def serialize_para_su_dueno(db: Session, analysis: Analysis) -> AnalysisOut:
+    """Anade lo que un informe compartido no debe ensenar."""
+    salida = serialize_analysis(db, analysis)
+    salida.repository_id = str(analysis.repository_id) if analysis.repository_id else None
+    salida.previous = _analisis_anterior(db, analysis)
+    return salida
+
+
+def _analisis_anterior(db: Session, analysis: Analysis) -> AnteriorOut | None:
+    """La nota anterior del mismo objetivo, del mismo tipo y del mismo usuario."""
+    if analysis.status != "completed":
+        return None
+    # Cada analisis de una web crea su propia fila en `deployed_apps`: lo que
+    # dice que es la misma es la direccion, no el identificador.
+    app_row = db.get(DeployedApp, analysis.app_id) if analysis.app_id else None
+    anterior = db.scalar(
+        select(Analysis)
+        .outerjoin(DeployedApp, DeployedApp.id == Analysis.app_id)
+        .where(
+            Analysis.user_id == analysis.user_id,
+            Analysis.analysis_type == analysis.analysis_type,
+            Analysis.repository_id.is_not_distinct_from(analysis.repository_id),
+            DeployedApp.url.is_not_distinct_from(app_row.url if app_row else None),
+            Analysis.status == "completed",
+            Analysis.overall_score.is_not(None),
+            Analysis.created_at < analysis.created_at,
+        )
+        .order_by(Analysis.created_at.desc())
+        .limit(1)
+    )
+    if anterior is None:
+        return None
+    return AnteriorOut(score=float(anterior.overall_score), created_at=anterior.created_at.isoformat())
 
 
 def serialize_analysis(db: Session, analysis: Analysis) -> AnalysisOut:
@@ -144,6 +182,18 @@ def serialize_analysis(db: Session, analysis: Analysis) -> AnalysisOut:
     findings = db.scalars(select(Finding).where(Finding.analysis_id == analysis.id)).all()
     repository = (
         db.get(Repository, analysis.repository_id) if analysis.repository_id else None
+    )
+    app_row = db.get(DeployedApp, analysis.app_id) if analysis.app_id else None
+    arreglos, simulable = (
+        calcular_arreglos(
+            analysis_type=analysis.analysis_type,
+            dimensiones=dimensions,
+            hallazgos=findings,
+            browser=(analysis.raw_data or {}).get("browser"),
+            sonar=analysis.sonar_metrics,
+        )
+        if analysis.status == "completed"
+        else ([], False)
     )
 
     return AnalysisOut(
@@ -173,6 +223,10 @@ def serialize_analysis(db: Session, analysis: Analysis) -> AnalysisOut:
             else None
         ),
         browser=_medicion_en_navegador(analysis),
+        fixes=[ArregloOut(**a) for a in arreglos],
+        simulable=simulable,
+        created_at=analysis.created_at.isoformat() if analysis.created_at else None,
+        target_url=app_row.url if app_row else None,
         dimensions=[
             DimensionOut(
                 name=d.name,
@@ -335,7 +389,7 @@ def import_sonar_metrics(
         {d.name: float(d.score) for d in dimensiones}, list(hallazgos)
     )
     db.commit()
-    return serialize_analysis(db, analysis)
+    return serialize_para_su_dueno(db, analysis)
 
 
 @router.post("/{analysis_id}/cancel", status_code=status.HTTP_204_NO_CONTENT)

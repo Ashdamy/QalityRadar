@@ -2,25 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ApiError,
-  analyzeUrl,
-  getAnalysis,
-  type Analysis,
-} from "@/lib/api";
+import { ApiError, analyzeUrl } from "@/lib/api";
 import { haySesion } from "@/lib/auth";
 import { RadarMark } from "@/components/RadarMark";
 import { PrimaryButton } from "@/components/PrimaryButton";
-import { AnalysisPanel } from "@/components/AnalysisPanel";
-
-const IN_PROGRESS: ReadonlySet<Analysis["status"]> = new Set([
-  "pending",
-  "cloning",
-  "running",
-  "scoring",
-]);
-const POLL_INTERVAL_MS = 2000;
-const MAX_POLLS = 330;
 
 const COMPROBACIONES = [
   {
@@ -67,22 +52,18 @@ export default function AnalyzeUrlPage() {
   const [url, setUrl] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [analysis, setAnalysis] = useState<Analysis | null>(null);
 
   useEffect(() => {
     if (!haySesion()) router.replace("/entrar");
   }, [router]);
 
-  // "Ver" en Mis análisis llega aquí con ?analysis=<id>: se abre ese análisis
-  // (de cualquier tipo) en vez del formulario vacío. Se lee de `window` y no
-  // con useSearchParams para no tener que envolver la página en Suspense.
+  // Los informes vivían aquí con ?analysis=<id>: quien guardara un enlace así
+  // llega a la página del informe. Se lee de `window` y no con useSearchParams
+  // para no tener que envolver la página en Suspense.
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("analysis");
-    if (!id) return;
-    getAnalysis(id)
-      .then(setAnalysis)
-      .catch(() => setError("No se pudo abrir ese análisis."));
-  }, []);
+    if (id) router.replace(`/analyses/${encodeURIComponent(id)}`);
+  }, [router]);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -90,25 +71,17 @@ export default function AnalyzeUrlPage() {
 
     setError(null);
     setPending(true);
-    setAnalysis(null);
 
     try {
       const { analysis_id } = await analyzeUrl(url.trim());
-
-      for (let intento = 0; intento < MAX_POLLS; intento += 1) {
-        const actual = await getAnalysis(analysis_id);
-        setAnalysis(actual);
-        if (!IN_PROGRESS.has(actual.status)) return;
-        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-      }
-      setError("El análisis está tardando más de lo esperado. Vuelve a intentarlo.");
+      // El progreso y el resultado se ven en la página del informe. El botón
+      // sigue desactivado hasta que se llegue a ella.
+      router.push(`/analyses/${analysis_id}`);
     } catch (err) {
-      setAnalysis(null);
+      setPending(false);
       // El backend explica por qué rechaza una dirección (por ejemplo, que
       // apunta a una IP interna); ese mensaje es útil y se muestra tal cual.
       setError(err instanceof ApiError ? err.message : "No se pudo iniciar el análisis.");
-    } finally {
-      setPending(false);
     }
   }
 
@@ -167,47 +140,37 @@ export default function AnalyzeUrlPage() {
           </PrimaryButton>
         </form>
 
-        {analysis && (
-          <div className="mt-7">
-            <AnalysisPanel analysis={analysis} onClose={() => setAnalysis(null)} onAnalysisChange={setAnalysis} />
-          </div>
-        )}
-
-        {!analysis && (
-          <>
-            <div className="mt-9 rounded-[8px] border border-border bg-surface p-[20px_22px]">
-              <h2 className="mb-3.5 text-[12.5px] font-semibold text-muted">Qué se comprueba</h2>
-              <div className="flex flex-col gap-3">
-                {COMPROBACIONES.map((c) => (
-                  <div key={c.nombre} className="flex items-start gap-3">
-                    <span className="w-[34px] shrink-0 pt-[1px] font-mono text-[11.5px] text-accent">
-                      {c.peso}
-                    </span>
-                    <div>
-                      <div className="text-[13px] font-medium">{c.nombre}</div>
-                      <div className="mt-[2px] text-[12px] leading-[1.5] text-faint">
-                        {c.detalle}
-                      </div>
-                    </div>
+        <div className="mt-9 rounded-[8px] border border-border bg-surface p-[20px_22px]">
+          <h2 className="mb-3.5 text-[12.5px] font-semibold text-muted">Qué se comprueba</h2>
+          <div className="flex flex-col gap-3">
+            {COMPROBACIONES.map((c) => (
+              <div key={c.nombre} className="flex items-start gap-3">
+                <span className="w-[34px] shrink-0 pt-[1px] font-mono text-[11.5px] text-accent">
+                  {c.peso}
+                </span>
+                <div>
+                  <div className="text-[13px] font-medium">{c.nombre}</div>
+                  <div className="mt-[2px] text-[12px] leading-[1.5] text-faint">
+                    {c.detalle}
                   </div>
-                ))}
+                </div>
               </div>
-            </div>
+            ))}
+          </div>
+        </div>
 
-            <div className="mt-4 flex flex-col gap-[9px]">
-              <p className="flex items-start gap-[9px] text-[12px] leading-[1.55] text-faint">
-                <InfoIcon />
-                Solo direcciones públicas. Se rechazan direcciones internas y de red local por
-                seguridad.
-              </p>
-              <p className="flex items-start gap-[9px] text-[12px] leading-[1.55] text-faint">
-                <InfoIcon />
-                Se analiza una sola página, la que indiques. Se respeta el servidor: una única
-                petición.
-              </p>
-            </div>
-          </>
-        )}
+        <div className="mt-4 flex flex-col gap-[9px]">
+          <p className="flex items-start gap-[9px] text-[12px] leading-[1.55] text-faint">
+            <InfoIcon />
+            Solo direcciones públicas. Se rechazan direcciones internas y de red local por
+            seguridad.
+          </p>
+          <p className="flex items-start gap-[9px] text-[12px] leading-[1.55] text-faint">
+            <InfoIcon />
+            Se analiza una sola página, la que indiques. Se respeta el servidor: una única
+            petición.
+          </p>
+        </div>
       </div>
     </main>
   );

@@ -87,11 +87,11 @@ export function RadarChart({
   return (
     <svg
       width={SIZE}
-      height={SIZE - 20}
-      viewBox={`0 0 ${SIZE} ${SIZE}`}
+      // Los márgenes dejan sitio a los nombres de los ejes laterales.
+      viewBox={`-60 10 ${SIZE + 120} ${SIZE - 30}`}
       role="img"
       aria-label="Gráfico radar de las características ISO/IEC 25010:2023"
-      className="overflow-visible"
+      className="h-auto w-full max-w-[480px]"
     >
       {RINGS.map((r) => (
         <polygon
@@ -146,13 +146,14 @@ export function RadarChart({
       })}
 
       {axes.map((name, i) => {
-        const p = axisPoint(i, 1.19, axes.length);
+        const p = axisPoint(i, 1.16, axes.length);
         return (
           <text
             key={name}
             x={p.x}
             y={p.y}
-            textAnchor="middle"
+            // Los laterales crecen hacia fuera para no pisar el dibujo.
+            textAnchor={Math.abs(p.x - CENTER) < RADIUS ? "middle" : p.x > CENTER ? "start" : "end"}
             dominantBaseline="middle"
             fontSize={11}
             className="fill-muted"

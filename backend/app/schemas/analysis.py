@@ -119,6 +119,31 @@ class CombinedOut(BaseModel):
     correspondence: CorrespondenceOut | None = None
 
 
+class ArregloOut(BaseModel):
+    """Algo que arreglar, con los puntos que suma. Ver services/arreglos.py."""
+
+    id: str
+    severity: str
+    title: str
+    description: str
+    recommendation: str | None = None
+    # Lo que hay que escribir, listo para copiar, cuando vale para cualquiera.
+    code: str | None = None
+    caution: str | None = None
+    dimension: str
+    # Puntos de 0 a 100 por dimension, todavia sin ponderar.
+    gains: dict[str, float] = {}
+    # Arreglo sin el cual este no suma (sin HTTPS, lo demas no puntua).
+    requires: str | None = None
+    items: list[str] = []
+    places: list[str] = []
+
+
+class AnteriorOut(BaseModel):
+    score: float
+    created_at: str
+
+
 class AnalysisOut(BaseModel):
     id: str
     status: str
@@ -144,6 +169,17 @@ class AnalysisOut(BaseModel):
     sonar: SonarOut | None = None
     # Solo en analisis de URL con la medicion en navegador activada.
     browser: NavegadorOut | None = None
+    # Los hallazgos convertidos en arreglos, agrupados y con sus puntos.
+    fixes: list[ArregloOut] = []
+    # False si con las metricas guardadas no se puede recalcular la nota: se
+    # ensenan los arreglos, pero no se prometen puntos.
+    simulable: bool = False
+    created_at: str | None = None
+    # Direccion analizada, en los analisis de URL y en los combinados.
+    target_url: str | None = None
+    # Solo para quien es dueno del analisis; nulos en un informe compartido.
+    repository_id: str | None = None
+    previous: AnteriorOut | None = None
 
 
 class TimelineEntry(BaseModel):

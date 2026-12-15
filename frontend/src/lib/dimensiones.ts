@@ -83,9 +83,3 @@ export function dimensionLabel(name: string, labels: Record<string, string> = DI
   if (!origin) return etiqueta;
   return `${etiqueta} (${ORIGIN_LABELS[origin] ?? origin})`;
 }
-
-export function dimensionColor(score: number): string {
-  if (score >= 80) return "oklch(0.72 0.15 150)";
-  if (score >= 50) return "oklch(0.80 0.14 85)";
-  return "oklch(0.68 0.19 25)";
-}

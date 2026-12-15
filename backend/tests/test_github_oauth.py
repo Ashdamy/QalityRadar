@@ -301,3 +301,14 @@ def test_el_principal_verificado_es_el_que_se_usa(monkeypatch):
     )
 
     assert github_service.fetch_github_primary_email("token") == "principal@example.com"
+
+
+@pytest.mark.parametrize("campo", ["github_client_id", "github_client_secret"])
+def test_github_login_avisa_si_no_esta_configurado(monkeypatch, campo):
+    """Sin credenciales no se manda a nadie a la pagina de error de GitHub."""
+    monkeypatch.setattr(get_settings(), campo, "")
+
+    response = client.get("/api/auth/github/login")
+
+    assert response.status_code == 503
+    assert "no está configurada" in response.json()["detail"]

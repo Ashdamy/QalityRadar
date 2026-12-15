@@ -14,6 +14,7 @@ import {
   type Repository,
 } from "@/lib/api";
 import { clearToken, endSession, haySesion } from "@/lib/auth";
+import { colorDeNota } from "@/lib/calificacion";
 import { RadarMark } from "@/components/RadarMark";
 import Link from "next/link";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -26,12 +27,6 @@ const ETIQUETA_INTERVALO: Record<number, string> = {
   360: "cada 6 h",
   1440: "cada día",
 };
-
-function scoreColor(score: number): string {
-  if (score >= 80) return "text-[oklch(0.72_0.15_150)]";
-  if (score >= 50) return "text-[oklch(0.80_0.14_85)]";
-  return "text-[oklch(0.68_0.19_25)]";
-}
 
 function haceCuanto(iso: string | null): string {
   if (!iso) return "sin comprobar todavía";
@@ -159,9 +154,8 @@ function Vigilado({
 
       <div className="min-w-[74px] text-right">
         <div
-          className={`font-mono text-[26px] font-medium leading-none tabular-nums ${
-            nota === null ? "text-faint" : scoreColor(nota)
-          }`}
+          className="font-mono text-[26px] font-medium leading-none tabular-nums"
+          style={{ color: colorDeNota(nota) }}
         >
           {nota === null ? "—" : Math.round(nota)}
         </div>

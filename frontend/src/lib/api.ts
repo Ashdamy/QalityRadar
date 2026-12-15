@@ -277,9 +277,36 @@ export interface Combined {
   correspondence: Correspondence | null;
 }
 
+/** Algo que arreglar, con los puntos que suma según la rúbrica del backend. */
+export interface Arreglo {
+  id: string;
+  severity: AnalysisFinding["severity"];
+  title: string;
+  description: string;
+  recommendation: string | null;
+  // Lo que hay que escribir, cuando vale para cualquiera.
+  code: string | null;
+  caution: string | null;
+  dimension: string;
+  // Puntos de 0 a 100 por característica, sin ponderar.
+  gains: Record<string, number>;
+  // Arreglo sin el cual este no suma.
+  requires: string | null;
+  items: string[];
+  places: string[];
+}
+
 export interface Analysis {
   id: string;
-  status: "pending" | "cloning" | "running" | "scoring" | "completed" | "failed" | "timeout";
+  status:
+    | "pending"
+    | "cloning"
+    | "running"
+    | "scoring"
+    | "completed"
+    | "failed"
+    | "timeout"
+    | "cancelled";
   overall_score: number | null;
   confidence_level: number | null;
   commit_hash: string | null;
@@ -301,6 +328,14 @@ export interface Analysis {
   sonar?: SonarImport | null;
   // Solo en análisis de URL con la medición en navegador activada.
   browser?: MedicionNavegador | null;
+  fixes?: Arreglo[];
+  // false si no se puede recalcular la nota: se listan los arreglos sin puntos.
+  simulable?: boolean;
+  created_at?: string | null;
+  target_url?: string | null;
+  // Solo para quien es dueño del análisis; nulos en un informe compartido.
+  repository_id?: string | null;
+  previous?: { score: number; created_at: string } | null;
 }
 
 export interface Veredicto {

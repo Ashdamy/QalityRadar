@@ -57,7 +57,7 @@ function Metricas({ sonar }: { sonar: Sonar }) {
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12.5px]">
         {filas.map(([nombre, valor]) => (
           <div key={nombre} className="contents">
-            <dt className="text-faint">{nombre}</dt>
+            <dt className="text-muted">{nombre}</dt>
             <dd className="font-mono text-muted">{valor}</dd>
           </div>
         ))}
@@ -105,7 +105,7 @@ export function SonarImport({
   return (
     <section aria-label="Métricas de SonarCloud" className="mt-3 rounded-[6px] border border-border bg-bg p-3">
       <h4 className="text-[12.5px] font-semibold">Métricas de SonarCloud</h4>
-      <p className="mt-1 text-[11.5px] text-faint">
+      <p className="mt-1 text-[11.5px] text-muted">
         QalitiRadar no ejecuta tu código. Solo lee los resultados que SonarCloud ya calculó.
       </p>
 
@@ -140,7 +140,7 @@ export function SonarImport({
         </p>
       )}
       {onImported && (
-        <p className="mt-2 text-[11px] text-faint">
+        <p className="mt-2 text-[11px] text-muted">
           Solo proyectos públicos. Las métricas importadas sustituyen a las estimadas en esta dimensión y
           recalculan la nota.
         </p>

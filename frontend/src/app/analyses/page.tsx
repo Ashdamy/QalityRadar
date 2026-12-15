@@ -10,6 +10,7 @@ import {
   type AnalysisListItem,
 } from "@/lib/api";
 import { clearToken, haySesion } from "@/lib/auth";
+import { colorDeNota } from "@/lib/calificacion";
 import { RadarMark } from "@/components/RadarMark";
 import { Cargando } from "@/components/RadarCargando";
 
@@ -34,14 +35,6 @@ const ETIQUETA_TIPO: Record<string, string> = {
   url: "Dirección",
   combined: "Combinado",
 };
-
-function color(nota: number | null): string {
-  if (nota === null) return "text-faint";
-  if (nota >= 80) return "text-[oklch(0.72_0.15_150)]";
-  if (nota >= 60) return "text-[oklch(0.78_0.14_110)]";
-  if (nota >= 40) return "text-[oklch(0.75_0.16_70)]";
-  return "text-[oklch(0.68_0.19_25)]";
-}
 
 export default function AnalysesPage() {
   const router = useRouter();
@@ -151,7 +144,10 @@ export default function AnalysesPage() {
               key={item.id}
               className="flex items-center gap-4 rounded-[8px] border border-border bg-surface px-4 py-3"
             >
-              <span className={`w-[54px] shrink-0 font-mono text-[17px] ${color(item.overall_score)}`}>
+              <span
+                className="w-[54px] shrink-0 font-mono text-[17px]"
+                style={{ color: colorDeNota(item.overall_score) }}
+              >
                 {item.overall_score === null ? "—" : item.overall_score.toFixed(0)}
               </span>
               <div className="min-w-0 flex-1">
@@ -166,7 +162,7 @@ export default function AnalysesPage() {
               {item.status === "completed" && (
                 <button
                   type="button"
-                  onClick={() => router.push(`/analyze/url?analysis=${item.id}`)}
+                  onClick={() => router.push(`/analyses/${item.id}`)}
                   className="shrink-0 rounded-[5px] border border-border px-2 py-[3px] text-[11.5px] text-muted hover:text-text focus:outline-none focus:ring-[3px] focus:ring-accentDim"
                 >
                   Ver

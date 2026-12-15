@@ -5,27 +5,12 @@ import { useRouter } from "next/navigation";
 import {
   ApiError,
   analyzeCombined,
-  getAnalysis,
   listRepositories,
-  type Analysis,
   type Repository,
 } from "@/lib/api";
 import { clearToken, haySesion } from "@/lib/auth";
 import { RadarMark } from "@/components/RadarMark";
 import { PrimaryButton } from "@/components/PrimaryButton";
-import { AnalysisPanel } from "@/components/AnalysisPanel";
-import { CombinedPanel } from "@/components/CombinedPanel";
-
-const IN_PROGRESS: ReadonlySet<Analysis["status"]> = new Set([
-  "pending",
-  "cloning",
-  "running",
-  "scoring",
-]);
-// El combinado ejecuta los dos análisis en serie, así que se espera bastante
-// más que en los otros modos antes de darlo por perdido.
-const POLL_INTERVAL_MS = 3000;
-const MAX_POLLS = 400;
 
 function InfoIcon() {
   return (
@@ -50,7 +35,6 @@ export default function AnalyzeCombinedPage() {
   const [url, setUrl] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [analysis, setAnalysis] = useState<Analysis | null>(null);
 
   useEffect(() => {
     if (!haySesion()) {
@@ -85,28 +69,20 @@ export default function AnalyzeCombinedPage() {
 
     setError(null);
     setPending(true);
-    setAnalysis(null);
 
     try {
       const { analysis_id } = await analyzeCombined(repositorioId, url.trim());
-
-      for (let intento = 0; intento < MAX_POLLS; intento += 1) {
-        const actual = await getAnalysis(analysis_id);
-        setAnalysis(actual);
-        if (!IN_PROGRESS.has(actual.status)) return;
-        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-      }
-      setError("El análisis está tardando más de lo esperado. Vuelve a intentarlo.");
+      // El progreso y el resultado se ven en la página del informe. El botón
+      // sigue desactivado hasta que se llegue a ella.
+      router.push(`/analyses/${analysis_id}`);
     } catch (err) {
+      setPending(false);
       if (err instanceof ApiError && err.status === 401) {
         clearToken();
         router.replace("/entrar");
         return;
       }
-      setAnalysis(null);
       setError(err instanceof ApiError ? err.message : "No se pudo iniciar el análisis.");
-    } finally {
-      setPending(false);
     }
   }
 
@@ -197,38 +173,18 @@ export default function AnalyzeCombinedPage() {
           </PrimaryButton>
         </form>
 
-        {analysis?.combined && analysis.status === "completed" && (
-          <div className="mt-7">
-            <CombinedPanel combined={analysis.combined} overallScore={analysis.overall_score} />
-          </div>
-        )}
-
-        {analysis && (
-          <div className="mt-4">
-            <AnalysisPanel
-              analysis={analysis}
-              onClose={() => setAnalysis(null)}
-              // CombinedPanel ya muestra las notas y el plan; aqui se
-              // repetirian.
-              embedded={analysis.combined !== null}
-            />
-          </div>
-        )}
-
-        {!analysis && (
-          <div className="mt-4 flex flex-col gap-[9px]">
-            <p className="flex items-start gap-[9px] text-[12px] leading-[1.55] text-faint">
-              <InfoIcon />
-              Tarda más que los otros modos: se ejecutan los dos análisis completos, uno detrás del
-              otro.
-            </p>
-            <p className="flex items-start gap-[9px] text-[12px] leading-[1.55] text-faint">
-              <InfoIcon />
-              Si la dirección no parece corresponder al repositorio, se avisa pero el análisis
-              continúa: un dominio propio o un monorepo son casos legítimos.
-            </p>
-          </div>
-        )}
+        <div className="mt-4 flex flex-col gap-[9px]">
+          <p className="flex items-start gap-[9px] text-[12px] leading-[1.55] text-faint">
+            <InfoIcon />
+            Tarda más que los otros modos: se ejecutan los dos análisis completos, uno detrás del
+            otro.
+          </p>
+          <p className="flex items-start gap-[9px] text-[12px] leading-[1.55] text-faint">
+            <InfoIcon />
+            Si la dirección no parece corresponder al repositorio, se avisa pero el análisis
+            continúa: un dominio propio o un monorepo son casos legítimos.
+          </p>
+        </div>
       </div>
     </main>
   );
