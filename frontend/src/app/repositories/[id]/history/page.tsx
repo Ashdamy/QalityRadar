@@ -12,6 +12,7 @@ import {
   type TimelineEntry,
 } from "@/lib/api";
 import { clearToken, haySesion } from "@/lib/auth";
+import { colorDeNota } from "@/lib/calificacion";
 import { RadarMark } from "@/components/RadarMark";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { EvolutionChart } from "@/components/EvolutionChart";
@@ -24,13 +25,6 @@ type LoadState =
   | { kind: "ready"; timeline: TimelineEntry[]; progress: Progress }
   | { kind: "empty" }
   | { kind: "error"; message: string };
-
-function scoreColor(score: number | null): string {
-  if (score === null) return "text-faint";
-  if (score >= 80) return "text-[oklch(0.72_0.15_150)]";
-  if (score >= 50) return "text-[oklch(0.80_0.14_85)]";
-  return "text-[oklch(0.68_0.19_25)]";
-}
 
 function deltaColor(delta: number | null): string {
   if (delta === null || delta === 0) return "text-faint";
@@ -261,7 +255,8 @@ export default function HistoryPage() {
                           : `análisis ${entry.status}`}
                       </span>
                       <span
-                        className={`w-[46px] shrink-0 text-right font-mono text-[15px] ${scoreColor(entry.overall_score)}`}
+                        className="w-[46px] shrink-0 text-right font-mono text-[15px]"
+                        style={{ color: colorDeNota(entry.overall_score) }}
                       >
                         {entry.overall_score?.toFixed(0) ?? "—"}
                       </span>

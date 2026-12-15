@@ -215,14 +215,6 @@ export interface Subcaracteristica {
   origin?: "sonarcloud" | "qalitiradar" | "estimado" | "sin_medir" | "lighthouse" | "axe-core" | null;
 }
 
-export interface SonarImport {
-  project_key: string;
-  imported_at: string;
-  // coverage, duplicated_lines_density, sqale_index (minutos), sqale_rating
-  // (1 = A … 5 = E), cognitive_complexity y ncloc; solo las que había.
-  metrics: Record<string, number>;
-}
-
 export interface ViolacionAxe {
   id: string;
   impact: "critical" | "serious" | "moderate" | "minor";
@@ -277,9 +269,36 @@ export interface Combined {
   correspondence: Correspondence | null;
 }
 
+/** Algo que arreglar, con los puntos que suma según la rúbrica del backend. */
+export interface Arreglo {
+  id: string;
+  severity: AnalysisFinding["severity"];
+  title: string;
+  description: string;
+  recommendation: string | null;
+  // Lo que hay que escribir, cuando vale para cualquiera.
+  code: string | null;
+  caution: string | null;
+  dimension: string;
+  // Puntos de 0 a 100 por característica, sin ponderar.
+  gains: Record<string, number>;
+  // Arreglo sin el cual este no suma.
+  requires: string | null;
+  items: string[];
+  places: string[];
+}
+
 export interface Analysis {
   id: string;
-  status: "pending" | "cloning" | "running" | "scoring" | "completed" | "failed" | "timeout";
+  status:
+    | "pending"
+    | "cloning"
+    | "running"
+    | "scoring"
+    | "completed"
+    | "failed"
+    | "timeout"
+    | "cancelled";
   overall_score: number | null;
   confidence_level: number | null;
   commit_hash: string | null;
@@ -297,10 +316,16 @@ export interface Analysis {
   coverage_notice?: string | null;
   // Nulo mientras el análisis no haya terminado bien.
   verdict?: Veredicto | null;
-  // Métricas importadas de SonarCloud, si las hay.
-  sonar?: SonarImport | null;
   // Solo en análisis de URL con la medición en navegador activada.
   browser?: MedicionNavegador | null;
+  fixes?: Arreglo[];
+  // false si no se puede recalcular la nota: se listan los arreglos sin puntos.
+  simulable?: boolean;
+  created_at?: string | null;
+  target_url?: string | null;
+  // Solo para quien es dueño del análisis; nulos en un informe compartido.
+  repository_id?: string | null;
+  previous?: { score: number; created_at: string } | null;
 }
 
 export interface Veredicto {
@@ -459,17 +484,6 @@ export interface AnalysisListItem {
 /** Los análisis de quien pregunta, del más reciente al más antiguo. */
 export function listAnalyses(limit = 20): Promise<AnalysisListItem[]> {
   return request<AnalysisListItem[]>(`/api/analyses?limit=${limit}`);
-}
-
-/**
- * Trae de SonarCloud las métricas de un proyecto público y devuelve el
- * análisis ya repuntuado.
- */
-export function importSonarMetrics(analysisId: string, projectKey: string): Promise<Analysis> {
-  return request<Analysis>(`/api/analyses/${analysisId}/sonar`, {
-    method: "POST",
-    body: JSON.stringify({ project_key: projectKey }),
-  });
 }
 
 /** Cancela uno en marcha y devuelve el hueco de cuota. */

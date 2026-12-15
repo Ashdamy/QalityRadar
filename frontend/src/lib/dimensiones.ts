@@ -1,8 +1,7 @@
 /**
- * Nombres y orden de las dimensiones según ISO/IEC 25010:2023.
+ * Nombres de las dimensiones según ISO/IEC 25010:2023.
  *
- * Una sola fuente para el radar, el panel de análisis y el informe
- * compartido: antes cada pantalla tenía su copia y al cambiar la norma se
+ * Una sola fuente para todas las pantallas: antes cada pantalla tenía su copia y al cambiar la norma se
  * quedaban desfasadas entre sí. Es el espejo de `backend/app/services/iso25010.py`.
  *
  * Las claves son las internas, que conservan los nombres de 2011
@@ -31,26 +30,6 @@ export const DIMENSION_LABELS: Record<string, string> = {
   project_activity: "Actividad del proyecto",
 };
 
-// Etiquetas cortas para los ejes del radar, donde no caben las largas.
-export const AXIS_LABELS: Record<string, string> = {
-  ...DIMENSION_LABELS,
-  functional_suitability: "Adecuación",
-  performance: "Eficiencia",
-  usability: "Interacción",
-  accessibility: "Accesibilidad",
-  project_activity: "Actividad",
-};
-
-// Orden fijo de los ejes: si variara entre análisis, dos radares del mismo
-// proyecto no serían comparables de un vistazo, que es justo para lo que sirve.
-export const REPOSITORY_ORDER = [
-  "functional_suitability",
-  "reliability",
-  "security",
-  "maintainability",
-  "portability",
-];
-
 // Se calculan y se enseñan aparte, pero no son ISO/IEC 25010 ni entran en la
 // nota. Espejo de HEALTH_INDICATORS en scoring_service.
 export const INDICADORES_DE_SALUD = ["project_activity"];
@@ -59,9 +38,6 @@ export const INDICADORES_DE_SALUD = ["project_activity"];
 export function esIndicadorDeSalud(name: string): boolean {
   return INDICADORES_DE_SALUD.includes(splitDimensionName(name).base);
 }
-
-// El análisis de URL mide otras cinco dimensiones, con sus propios pesos.
-export const URL_ORDER = ["performance", "security", "usability", "accessibility", "compatibility"];
 
 // En el modo combinado las dimensiones llegan como "origen:nombre", porque
 // código y producción miden ambos "security" y no son lo mismo.
@@ -82,10 +58,4 @@ export function dimensionLabel(name: string, labels: Record<string, string> = DI
   const etiqueta = labels[base] ?? base;
   if (!origin) return etiqueta;
   return `${etiqueta} (${ORIGIN_LABELS[origin] ?? origin})`;
-}
-
-export function dimensionColor(score: number): string {
-  if (score >= 80) return "oklch(0.72 0.15 150)";
-  if (score >= 50) return "oklch(0.80 0.14 85)";
-  return "oklch(0.68 0.19 25)";
 }

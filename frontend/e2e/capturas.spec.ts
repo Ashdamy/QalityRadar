@@ -62,24 +62,19 @@ test("captura el recorrido completo", async ({ page }) => {
   // 4. Resultado real
   await page.locator("#url").fill(URL_OBJETIVO);
   await page.getByRole("button", { name: "Analizar", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Análisis completado" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Qué arreglar" })).toBeVisible({
     timeout: 180_000,
   });
-  await page.waitForTimeout(600); // deja asentar el radar antes de disparar
+  await page.waitForTimeout(600); // deja asentar la página antes de disparar
   await guardar(page, "04-resultado-del-analisis");
 
-  // Segunda toma con el radar y las dimensiones a la vista: es lo que de
-  // verdad enseña que el analisis mide algo.
-  // scrollIntoViewIfNeeded no baja si considera que ya se ve un poco, y el
-  // radar quedaba fuera de cuadro. Se centra a mano.
-  await page
-    .getByText("Dimensiones", { exact: true })
-    .evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.waitForTimeout(500);
+  // Segunda toma con una característica elegida: enseña de dónde sale su nota.
+  await page.getByRole("button", { name: /^Seguridad/ }).click();
+  await page.waitForTimeout(300);
   await guardar(page, "04b-dimensiones");
 
   // 5. Enlace público
-  await page.getByRole("button", { name: "Compartir" }).click();
+  await page.getByRole("button", { name: "Compartir", exact: true }).click();
   const campo = page.getByLabel("Enlace público al informe");
   await expect(campo).toBeVisible({ timeout: 30_000 });
   await guardar(page, "05-compartir-informe");

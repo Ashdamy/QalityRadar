@@ -62,18 +62,40 @@ test.describe("Flujo de URL, de principio a fin", () => {
 
     // El análisis es real: se descarga la página y se puntúan cinco
     // dimensiones, así que puede tardar.
-    await expect(page.getByRole("heading", { name: "Análisis completado" })).toBeVisible({
+    await expect(page).toHaveURL(/\/analyses\/[0-9a-f-]+$/, { timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Qué arreglar" })).toBeVisible({
       timeout: 150_000,
     });
 
     // -- El resultado tiene contenido real ---------------------------------
-    await expect(page.getByText("Puntuación", { exact: true })).toBeVisible();
-    await expect(page.getByText("Confianza", { exact: true })).toBeVisible();
-    // Cinco dimensiones en el modo URL.
-    await expect(page.getByText(/Puntuación sobre 5 dimensiones/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "example.com" })).toBeVisible();
+    await expect(page.getByText("de 100", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "De dónde sale la nota" })).toBeVisible();
+    await expect(page.getByText(/La confianza de la medición es del/)).toBeVisible();
+
+    // -- Al elegir un arreglo, su detalle sale al lado ---------------------
+    const detalle = page.getByRole("complementary", { name: "Detalle" });
+    const segundo = page.locator("li button[aria-current]").nth(1);
+    await segundo.click();
+    await expect(segundo).toHaveAttribute("aria-current", "true");
+    await expect(detalle.getByText(/^2 de \d+/)).toBeVisible();
+
+    // -- Cada característica filtra la lista -------------------------------
+    await page.getByRole("button", { name: /^Seguridad/ }).click();
+    await expect(page.getByRole("heading", { name: "Seguridad", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /^Todo el informe/ }).click();
+
+    // -- En el móvil, el detalle se abre y se cierra bajo su fila ----------
+    const escritorio = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    const primero = page.locator("li button[aria-expanded]").first();
+    await expect(primero).toHaveAttribute("aria-expanded", "true");
+    await primero.click();
+    await expect(primero).toHaveAttribute("aria-expanded", "false");
+    await page.setViewportSize(escritorio);
 
     // -- Compartir ---------------------------------------------------------
-    await page.getByRole("button", { name: "Compartir" }).click();
+    await page.getByRole("button", { name: "Compartir", exact: true }).click();
     const campoEnlace = page.getByLabel("Enlace público al informe");
     await expect(campoEnlace).toBeVisible({ timeout: 20_000 });
 
@@ -90,7 +112,8 @@ test.describe("Flujo de URL, de principio a fin", () => {
     await expect(paginaAnonima.getByText("Informe compartido")).toBeVisible({
       timeout: 30_000,
     });
-    await expect(paginaAnonima.getByText("Puntuación", { exact: true })).toBeVisible();
+    await expect(paginaAnonima.getByText("de 100", { exact: true })).toBeVisible();
+    await expect(paginaAnonima.getByRole("button", { name: "Compartir", exact: true })).toHaveCount(0);
     await anonimo.close();
   });
 

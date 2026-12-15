@@ -77,7 +77,7 @@ function Violaciones({ m }: { m: Medicion }) {
             </span>
             {v.help || v.id}
           </span>
-          <span className="shrink-0 font-mono text-faint">
+          <span className="shrink-0 font-mono text-muted">
             {v.nodes} {v.nodes === 1 ? "elemento" : "elementos"}
           </span>
         </li>
@@ -128,11 +128,11 @@ export function MedicionNavegador({
   if (!m) return null;
 
   return (
-    <section aria-labelledby="medicion-navegador" className="mt-5 rounded-[8px] border border-border bg-bg p-5">
-      <h3 id="medicion-navegador" className="text-[13px] font-semibold">
+    <section aria-labelledby="medicion-navegador" className="rounded-[14px] border border-border bg-surface p-5">
+      <h3 id="medicion-navegador" className="text-[15px] font-semibold">
         Medición en navegador real
       </h3>
-      <p className="mt-1 text-[11.5px] text-faint">{NOTA}</p>
+      <p className="mt-1 text-[11.5px] text-muted">{NOTA}</p>
 
       {/* aria-live: quien usa lector de pantalla se entera cuando llega. */}
       <div aria-live="polite">

@@ -344,6 +344,13 @@ def reset_password(
 @router.get("/github/login")
 def github_login() -> dict:
     settings = get_settings()
+    # Sin credenciales, GitHub recibe un client_id vacio y ensena su pagina de
+    # error: quien pulsa el boton se queda fuera sin saber por que.
+    if not settings.github_client_id.strip() or not settings.github_client_secret.strip():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="La conexión con GitHub no está configurada en este servidor.",
+        )
     query = urlencode(
         {
             "client_id": settings.github_client_id,

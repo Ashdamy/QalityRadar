@@ -5,11 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   createBadge,
   ApiError,
-  getAnalysis,
   getGithubAuthorizationUrl,
   listRepositories,
   startRepositoryAnalysis,
-  type Analysis,
   type Repository,
 } from "@/lib/api";
 import { clearToken, endSession, haySesion } from "@/lib/auth";
@@ -18,21 +16,7 @@ import Link from "next/link";
 import { NotificationBell } from "@/components/NotificationBell";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { GithubButton } from "@/components/GithubButton";
-import { AnalysisPanel } from "@/components/AnalysisPanel";
-import { BenchmarkPanel } from "@/components/BenchmarkPanel";
 import { Cargando } from "@/components/RadarCargando";
-
-// Estados en los que el analisis sigue en marcha y hay que volver a consultar.
-const IN_PROGRESS: ReadonlySet<Analysis["status"]> = new Set([
-  "pending",
-  "cloning",
-  "running",
-  "scoring",
-]);
-const POLL_INTERVAL_MS = 2000;
-// Tope de sondeo algo mayor que el limite de 10 minutos del backend, para que
-// un analisis que agota su tiempo se vea reflejado en vez de quedar colgado.
-const MAX_POLLS = 330;
 
 type LoadState =
   | { kind: "loading" }
@@ -80,7 +64,6 @@ export default function RepositoriesPage() {
   const [badgePending, setBadgePending] = useState(false);
   const [badgeCopied, setBadgeCopied] = useState(false);
   const [githubPending, setGithubPending] = useState(false);
-  const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [analyzePending, setAnalyzePending] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
 
@@ -139,9 +122,15 @@ export default function RepositoriesPage() {
     try {
       const { authorization_url } = await getGithubAuthorizationUrl();
       window.location.href = authorization_url;
-    } catch {
+    } catch (err) {
       setGithubPending(false);
-      setState({ kind: "error", message: "No se pudo iniciar la conexión con GitHub. Intenta de nuevo." });
+      setState({
+        kind: "error",
+        message:
+          err instanceof ApiError
+            ? err.message
+            : "No se pudo iniciar la conexión con GitHub. Intenta de nuevo.",
+      });
     }
   }
 
@@ -167,47 +156,19 @@ export default function RepositoriesPage() {
 
     setAnalyzeError(null);
     setAnalyzePending(true);
-    setAnalysis(null);
 
     try {
       const { analysis_id } = await startRepositoryAnalysis(selectedId);
-
-      // Se sondea hasta que el analisis deja de estar en marcha. El backend
-      // corta a los 10 minutos, y MAX_POLLS deja algo de margen sobre eso.
-      for (let attempt = 0; attempt < MAX_POLLS; attempt += 1) {
-        const current = await getAnalysis(analysis_id);
-        setAnalysis(current);
-        if (!IN_PROGRESS.has(current.status)) {
-          // La fecha de "último análisis" acaba de cambiar en el servidor: se
-          // refleja aquí sin obligar al usuario a recargar la página.
-          if (current.status === "completed") {
-            setState((actual) =>
-              actual.kind === "ready"
-                ? {
-                    ...actual,
-                    repos: actual.repos.map((r) =>
-                      r.id === selectedId
-                        ? { ...r, last_analyzed_at: new Date().toISOString() }
-                        : r,
-                    ),
-                  }
-                : actual,
-            );
-          }
-          return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-      }
-      setAnalyzeError("El análisis está tardando más de lo esperado. Vuelve a intentarlo.");
+      // El progreso y el resultado se ven en la página del informe. El botón
+      // sigue desactivado hasta que se llegue a ella.
+      router.push(`/analyses/${analysis_id}`);
     } catch (error) {
-      setAnalysis(null);
+      setAnalyzePending(false);
       setAnalyzeError(
         error instanceof ApiError
           ? error.message
           : "No se pudo iniciar el análisis. Intenta de nuevo.",
       );
-    } finally {
-      setAnalyzePending(false);
     }
   }
 
@@ -346,15 +307,6 @@ export default function RepositoriesPage() {
               <p role="alert" className="-mt-3 text-[12.5px] text-[oklch(0.68_0.19_25)]">
                 {analyzeError}
               </p>
-            )}
-
-            {analysis && (
-              <AnalysisPanel analysis={analysis} onClose={() => setAnalysis(null)} onAnalysisChange={setAnalysis} />
-            )}
-
-            {/* La key fuerza a volver a pedirla al terminar cada análisis nuevo. */}
-            {analysis?.status === "completed" && selectedId && (
-              <BenchmarkPanel key={analysis.id} repositoryId={selectedId} />
             )}
 
             {filtered.length === 0 ? (
