@@ -48,6 +48,25 @@ const nextConfig: NextConfig = {
   },
 
   /**
+   * La aplicacion se centra en los repositorios. Analizar una URL y el modo
+   * combinado siguen en el codigo y en la API, pero la interfaz ya no los
+   * ofrece: para recuperarlos basta con quitar estas redirecciones y volver a
+   * enlazarlos. Son temporales (307) para que el navegador no las memorice.
+   */
+  async redirects() {
+    return [
+      {
+        // Los enlaces antiguos a un informe de URL abren ese informe.
+        source: "/analyze/url",
+        has: [{ type: "query", key: "id", value: "(?<id>[0-9a-fA-F-]+)" }],
+        destination: "/analyses/:id",
+        permanent: false,
+      },
+      { source: "/analyze/:modo*", destination: "/repositories", permanent: false },
+    ];
+  },
+
+  /**
    * La API mandaba sus cabeceras de seguridad y el frontend ninguna, que es
    * la mitad que de verdad renderiza el navegador. QalitiRadar penaliza a los
    * sitios que analiza por no enviarlas.

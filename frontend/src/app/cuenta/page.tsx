@@ -13,8 +13,8 @@ import {
   logoutAll,
   type Me,
 } from "@/lib/api";
-import { clearToken, endSession, haySesion } from "@/lib/auth";
-import { RadarMark } from "@/components/RadarMark";
+import { clearToken, haySesion } from "@/lib/auth";
+import { Cabecera } from "@/components/Cabecera";
 import { TextField } from "@/components/TextField";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { GithubButton } from "@/components/GithubButton";
@@ -151,26 +151,7 @@ export default function CuentaPage() {
 
   return (
     <main className="flex min-h-screen w-full flex-col bg-bg text-text">
-      <div className="flex items-center justify-between border-b border-border px-8 py-4">
-        <button
-          type="button"
-          onClick={() => router.push("/analyze")}
-          className="flex items-center gap-[10px] focus:outline-none focus:ring-[3px] focus:ring-accentDim"
-        >
-          <RadarMark size={20} />
-          <span className="text-[14.5px] font-semibold">QalitiRadar</span>
-        </button>
-        <button
-          type="button"
-          onClick={async () => {
-            await endSession();
-            router.push("/");
-          }}
-          className="text-[13px] text-muted hover:text-text focus:outline-none focus:ring-[3px] focus:ring-accentDim"
-        >
-          Cerrar sesión
-        </button>
-      </div>
+      <Cabecera />
 
       <div className="mx-auto flex w-full max-w-[640px] flex-col gap-5 px-6 py-10">
         <div>
