@@ -1,0 +1,185 @@
+# Las pruebas existian, pero solo corrian si alguien se acordaba de lanzarlas.
+# Aqui corren en cada pull request, y en Linux, que es donde se despliega: en
+# Windows se saltan las de enlaces simbolicos y, sin Docker, las del sandbox.
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Solo lectura: este flujo ejecuta el codigo del pull request, que puede ser de
+# cualquiera, y no necesita escribir nada en el repositorio.
+permissions:
+  contents: read
+
+# Si llega otro commit al mismo pull request, la ejecucion anterior ya no
+# interesa. En main si: cada fusion tiene que quedar con su resultado.
+concurrency:
+  group: pruebas-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+# Valores de mentira para una base que nace y muere con cada ejecucion. Las dos
+# claves que firman y cifran no estan aqui: se generan en cada trabajo.
+#
+# El nombre de la base tiene que acabar en `_test`: la suite borra filas y se
+# niega a arrancar contra cualquier otra.
+env:
+  DATABASE_URL: postgresql+psycopg://qalitiradar:qalitiradar_dev@localhost:5433/qalitiradar_test
+  REDIS_URL: redis://localhost:6379/0
+  GITHUB_CLIENT_ID: test-client-id
+  GITHUB_CLIENT_SECRET: test-client-secret
+  GITHUB_OAUTH_REDIRECT_URI: http://localhost:8000/api/auth/github/callback
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    # Las mismas imagenes y el mismo puerto que docker-compose.yml.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: qalitiradar
+          POSTGRES_PASSWORD: qalitiradar_dev
+          POSTGRES_DB: qalitiradar_test
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U qalitiradar -d qalitiradar_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # La del Dockerfile.
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Generar las claves de esta ejecucion
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_')" >> "$GITHUB_ENV"
+      - run: pip install --require-hashes -r requirements.txt
+      # Sobre una base vacia: de paso se comprueba que las migraciones llegan
+      # hasta el final desde cero, que es lo que hace un despliegue nuevo.
+      - run: alembic upgrade head
+      # Se descarga antes para que la bajada no gaste el tiempo limite de las
+      # pruebas del sandbox, que levantan este contenedor de verdad.
+      - run: docker pull alpine:3.20
+      # `-rs` lista las que se saltan y por que: una prueba saltada en silencio
+      # parece una prueba que pasa.
+      - run: pytest -q -rs
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      # Despues de compilar: los tipos de las rutas los genera `next build`.
+      - run: npx tsc --noEmit
+
+  # La aplicacion entera, sin simular nada: navegador, frontend compilado, API,
+  # worker, Postgres, Redis y la bandeja de correo.
+  recorrido:
+    name: Recorrido en el navegador
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: qalitiradar
+          POSTGRES_PASSWORD: qalitiradar_dev
+          POSTGRES_DB: qalitiradar_test
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U qalitiradar -d qalitiradar_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.27
+        ports: ["8025:8025", "1025:1025"]
+    env:
+      SMTP_HOST: localhost
+      SMTP_PORT: "1025"
+      SMTP_STARTTLS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Generar las claves de esta ejecucion
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_')" >> "$GITHUB_ENV"
+      - run: pip install --require-hashes -r requirements.txt
+        working-directory: backend
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: alembic upgrade head
+        working-directory: backend
+      - name: Arrancar la API, el worker y la web
+        run: |
+          mkdir -p "$RUNNER_TEMP/registros"
+          cd backend
+          nohup uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/registros/api.log" 2>&1 &
+          nohup celery -A app.worker.celery_app worker --loglevel=info > "$RUNNER_TEMP/registros/worker.log" 2>&1 &
+          cd ../frontend
+          nohup npm start > "$RUNNER_TEMP/registros/web.log" 2>&1 &
+          for direccion in http://localhost:8000/health http://localhost:3000; do
+            curl --silent --show-error --fail --output /dev/null \
+              --retry 30 --retry-delay 1 --retry-all-errors "$direccion"
+          done
+      # Solo los recorridos: `capturas.spec.ts` no comprueba nada, hace las
+      # imagenes del README. Y sin reintentos, porque cada uno crearia otra
+      # cuenta y el registro admite cinco por hora desde la misma direccion.
+      - run: npx playwright test flujos --retries=0
+        working-directory: frontend
+      - name: Registros de los servicios
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP"/registros/*.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: recorrido-fallido
+          path: frontend/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

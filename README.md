@@ -2,6 +2,7 @@
 
 **Mide la calidad de tu software con ISO/IEC 25010:2023: el código, la aplicación desplegada o ambos, y por qué no puntúan igual.**
 
+[![Pruebas](https://github.com/Ashdamy/QalityRadar/actions/workflows/pruebas.yml/badge.svg?branch=main)](https://github.com/Ashdamy/QalityRadar/actions/workflows/pruebas.yml)
 [![Auditoría de dependencias](https://github.com/Ashdamy/QalityRadar/actions/workflows/dependencias.yml/badge.svg?branch=main)](https://github.com/Ashdamy/QalityRadar/actions/workflows/dependencias.yml)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-3cc9d0)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)
@@ -245,9 +246,11 @@ El inventario completo de defensas —y, con la misma franqueza, lo que **no** e
 ## Pruebas
 
 ```bash
-cd backend && pytest              # 613 pruebas (3 se saltan en Windows: enlaces simbólicos)
+cd backend && pytest              # más de mil pruebas
 cd frontend && npx playwright test # recorridos end-to-end
 ```
+
+GitHub las ejecuta solas en cada pull request ([`pruebas.yml`](.github/workflows/pruebas.yml)), junto con el lint, los tipos y la compilación del frontend. Corren en Linux y con Docker, así que allí también se ejecutan las que en Windows se saltan: las de enlaces simbólicos y las del aislamiento.
 
 Las end-to-end usan un navegador real contra la aplicación en marcha. Requieren los servicios levantados, una base de datos cuyo nombre acabe en `_test` y que el backend envíe el correo a Mailpit (`SMTP_HOST=localhost`, `SMTP_PORT=1025`, `SMTP_STARTTLS=false`): leen de ahí el enlace de verificación.
 

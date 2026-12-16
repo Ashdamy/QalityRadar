@@ -64,7 +64,7 @@ hacía que el analizador leyera ese archivo y después informara de lo que habí
 
 Se cierra en un solo sitio, por donde pasan los ocho analizadores: se descartan los enlaces **y** se confirma que la ruta resuelta sigue dentro del clon. Dos comprobaciones y no una, porque la segunda no depende de cómo trate los enlaces la versión de Python que toque. Los archivos que se abren por nombre y no recorriendo —`package.json`, `requirements.txt`, `pyproject.toml`, el README, el `.gitignore`— pasan por la misma comprobación: un enlace con cualquiera de esos nombres servía igual.
 
-Las pruebas del ataque (`tests/test_recorrido_del_repositorio.py`) **se saltan en Windows**, que no deja crear enlaces sin privilegios. Se ejecutan en Linux, que es donde corre esto:
+Las pruebas del ataque (`tests/test_recorrido_del_repositorio.py`) **se saltan en Windows**, que no deja crear enlaces sin privilegios. Se ejecutan en Linux, que es donde corre esto: en cada pull request, o a mano con
 
 ```bash
 docker run --rm -v "$PWD/backend:/src:ro" -w /tmp python:3.11-slim   sh -c "pip install -q pytest && cp /src/tests/test_recorrido_del_repositorio.py .          && PYTHONPATH=/src python -m pytest test_recorrido_del_repositorio.py -q"
@@ -439,7 +439,7 @@ Esto es tan importante como lo anterior.
 ## Cómo comprobarlo
 
 ```bash
-cd backend && pytest                                  # las 613 pruebas
+cd backend && pytest                                  # la suite completa
 cd frontend && npx playwright test                    # los flujos, en un navegador real
 cd backend && pytest tests/test_sandbox.py            # aislamiento real contra Docker
 cd backend && pytest tests/test_url_validation.py     # SSRF
@@ -447,4 +447,4 @@ cd backend && pytest tests/test_security_hardening.py # sesiones, límites, cabe
 cd backend && pytest tests/test_security.py           # autenticación y autorización
 ```
 
-Las pruebas del sandbox **necesitan Docker en marcha**: sin él no fallan, se saltan, así que conviene mirar que se ejecutan de verdad.
+Las pruebas del sandbox **necesitan Docker en marcha**: sin él no fallan, se saltan, así que conviene mirar que se ejecutan de verdad. En GitHub sí lo hacen, en cada pull request (`.github/workflows/pruebas.yml`).
