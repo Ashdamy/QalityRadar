@@ -26,7 +26,7 @@ from app.analyzers.base import AnalyzerResult, FindingData
 from app.analyzers.repository import dependencies
 from app.analyzers.repository.activity import ActivityAnalyzer
 from app.analyzers.repository.dependencies import DependenciesAnalyzer, _collect_packages
-from app.analyzers.repository.secrets_scan import _is_test_fixture
+from app.analyzers.repository.rutas import es_material_ficticio
 from app.analyzers.repository.security_basics import SecurityBasicsAnalyzer
 from app.services.analysis_service import ANALYZERS, _merge_by_dimension
 from app.services.repo_service import _branch_not_found
@@ -55,7 +55,7 @@ from app.services.scoring_service import DIMENSION_RUBRICS, calculate_overall_sc
 )
 def test_una_clave_en_la_documentacion_no_es_critica(ruta):
     """Los tutoriales ENSENAN a configurar claves, asi que las escriben."""
-    assert _is_test_fixture(ruta) is True
+    assert es_material_ficticio(ruta) is True
 
 
 @pytest.mark.parametrize(
@@ -63,7 +63,7 @@ def test_una_clave_en_la_documentacion_no_es_critica(ruta):
     ["tests/fixtures/key.pem", "spec/support/token.txt", "examples/config.js"],
 )
 def test_una_clave_en_material_de_prueba_tampoco(ruta):
-    assert _is_test_fixture(ruta) is True
+    assert es_material_ficticio(ruta) is True
 
 
 @pytest.mark.parametrize(
@@ -78,13 +78,13 @@ def test_una_clave_en_material_de_prueba_tampoco(ruta):
 )
 def test_una_clave_en_codigo_de_verdad_si_es_critica(ruta):
     """Lo que no puede pasar es que el filtro se coma un secreto real."""
-    assert _is_test_fixture(ruta) is False
+    assert es_material_ficticio(ruta) is False
 
 
 def test_sin_ruta_no_se_rebaja_la_gravedad():
     """Ante la duda, se trata como real."""
-    assert _is_test_fixture(None) is False
-    assert _is_test_fixture("") is False
+    assert es_material_ficticio(None) is False
+    assert es_material_ficticio("") is False
 
 
 # --------------------------------------------------------------------------

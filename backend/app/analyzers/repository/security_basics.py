@@ -13,32 +13,142 @@ tanto, y es deliberadamente conservador: prefiere no avisar antes que llenar
 el informe de falsos positivos.
 """
 
+import ast
 import re
 from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
+from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 
 CODE_EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rb", ".php"}
 MAX_FILES_TO_READ = 1000
 
 # Credenciales asignadas literalmente. Se exige una cadena de longitud
-# razonable para no marcar ejemplos vacios ni placeholders.
+# razonable para no marcar ejemplos vacios ni placeholders, y que mezcle letras
+# y numeros: `password: "contrasena-incorrecta"` es un texto, no una clave. Lo
+# que empieza por "/" es una ruta, como `token = "/api/v1/auth/refresh"`.
 _HARDCODED_SECRET = re.compile(
     r"""(?ix)
     \b(api[_-]?key|secret|password|passwd|token|private[_-]?key|access[_-]?key)
     \s*[:=]\s*
-    ['"][A-Za-z0-9/+_\-]{16,}['"]
+    ['"]
+    (?!/)
+    (?=[A-Za-z/+_\-]*[0-9]) (?=[0-9/+_\-]*[A-Za-z])
+    [A-Za-z0-9/+_\-]{16,}['"]
     """
 )
 # Valores claramente de ejemplo que no deben contar como hallazgo.
 _PLACEHOLDER = re.compile(
-    r"(?i)(your|example|placeholder|changeme|change[_-]me|xxx+|dummy|sample|test|fake|<.+>)"
+    r"(?i)(your|example|placeholder|changeme|change[_-]me|xxx+|dummy|sample|test|fake|"
+    r"ejemplo|prueba|cambiame|cambia[_-]|<.+>)"
 )
-# Ejecucion de contenido dinamico.
-_DANGEROUS_EXEC = re.compile(r"\b(eval\(|exec\(|new Function\(|child_process\.exec\()")
-# Concatenacion de SQL con variables.
-_SQL_CONCAT = re.compile(r"(?i)(select|insert|update|delete)\s+.{0,80}(\+\s*\w+|%\s*\w+|\$\{)")
+
+# Ejecucion de contenido dinamico. Un metodo que se llame igual no cuenta:
+# `regex.exec(texto)` busca en un texto y `modelo.eval()` pone PyTorch en modo
+# evaluacion. De los metodos solo interesan los que ejecutan de verdad.
+_DANGEROUS_EXEC = re.compile(
+    r"""(?x)
+    (?<![.\w$>:]) (?<!def\ ) (?<!function\ ) (?<!func\ ) (?: eval | exec ) \( (?!\s*\))
+    | \b(?: window | globalThis | builtins ) \. (?: eval | exec ) \(
+    | \b(?: child_process | childProcess | cp | getRuntime\(\) ) \. exec \(
+    | \bnew\ Function\(
+    """
+)
+
+# Una consulta SQL de verdad: el principio de una cadena y las palabras que la
+# gramatica exige juntas. Con solo "select" o "update" cerca de una variable
+# caian el `<select id={...}>` de cualquier formulario y los mensajes como
+# `Progress update for ${canal}`. Todo en mayuscula o todo en minuscula, porque
+# "Select a file from" es una frase.
+_INICIO_SQL = (
+    r"(?:(?:SELECT|select)\b(?=[\s\S]{0,300}?\b(?:FROM|from)\b)"
+    r"|(?:INSERT\s+INTO|insert\s+into|DELETE\s+FROM|delete\s+from)\b"
+    r"|(?:UPDATE|update)\s[^\n]{0,60}?\s(?:SET|set)\b)"
+)
+# Un nombre en mayusculas es una constante del propio codigo, no datos de fuera.
+_CONSTANTE = r"[A-Z][A-Z0-9_]*\b(?![.(\[])"
+_LITERAL = r"""(?:"[^"\n]*"|'[^'\n]*'|`[^`\n]*`)"""
+_SQL_CONCAT = re.compile(
+    rf"""(?x)
+    # "SELECT ... " + variable, quiza con mas trozos fijos por medio.
+    (?P<comilla>["'`]) \s* {_INICIO_SQL} (?: (?!(?P=comilla)) [^\n] ){{0,300}} (?P=comilla)
+      (?: \s*\+\s* (?: {_LITERAL} | {_CONSTANTE} ) ){{0,10}}
+      \s*[+%]\s* (?!{_CONSTANTE}) [\w$(]
+    # `SELECT ... ${{variable}}`. Con una funcion delante (sql`...`) la
+    # biblioteca parametriza, y `$${{n}}` escribe el hueco de un parametro.
+    | (?<![\w$)\]]) (?<![^=]>) ` \s* {_INICIO_SQL} [^`\n]{{0,80}}?
+      (?<!\$)\$\{{ (?!\s*{_CONSTANTE}\s*\}})
+    # Sprintf("SELECT ... %s", variable)
+    | (?: [sS]printf | String\.format ) \( \s* ["'`] \s* {_INICIO_SQL} [^"'`]{{0,300}} %[svq]
+    """
+)
+_PARECE_SQL = re.compile(_INICIO_SQL)
+_EMPIEZA_POR_SQL = re.compile(rf"\s*{_INICIO_SQL}")
+
+
+def _arbol(text: str) -> ast.AST | None:
+    """Python si se puede leer con su propia gramatica. Parsea sin ejecutar."""
+    try:
+        return ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+
+
+def _ejecuta_texto(path: Path, text: str) -> bool:
+    if not _DANGEROUS_EXEC.search(text):
+        return False
+    tree = _arbol(text) if path.suffix.lower() == ".py" else None
+    if tree is None:
+        # Ni los comentarios ni la documentacion ejecutan nada.
+        return any(
+            _DANGEROUS_EXEC.search(linea)
+            for linea in text.splitlines()
+            if not linea.lstrip().startswith(("#", "//", "*", "/*"))
+        )
+    return any(_es_eval_de_python(node) for node in ast.walk(tree))
+
+
+def _es_eval_de_python(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    funcion = node.func
+    if isinstance(funcion, ast.Attribute) and isinstance(funcion.value, ast.Name):
+        return funcion.value.id == "builtins" and funcion.attr in {"eval", "exec"}
+    return isinstance(funcion, ast.Name) and funcion.id in {"eval", "exec"}
+
+
+def _concatena_sql(path: Path, text: str) -> bool:
+    if path.suffix.lower() == ".py" and _PARECE_SQL.search(text):
+        tree = _arbol(text)
+        if tree is not None:
+            return any(_une_sql_con_variables(node) for node in ast.walk(tree))
+    return _SQL_CONCAT.search(text) is not None
+
+
+def _une_sql_con_variables(node: ast.AST) -> bool:
+    """`"SELECT ..." + x` o `"SELECT ... %s" % x`, no `execute("... %s", (x,))`.
+
+    El segundo es una consulta parametrizada, justo lo que se recomienda.
+    """
+    if not isinstance(node, ast.BinOp) or not isinstance(node.op, (ast.Add, ast.Mod)):
+        return False
+    piezas = [node.right]
+    izquierda = node.left
+    while isinstance(izquierda, ast.BinOp) and isinstance(izquierda.op, (ast.Add, ast.Mod)):
+        piezas.append(izquierda.right)
+        izquierda = izquierda.left
+    if not isinstance(izquierda, ast.Constant) or not isinstance(izquierda.value, str):
+        return False
+    if not _EMPIEZA_POR_SQL.match(izquierda.value):
+        return False
+    return any(not _es_fijo(pieza) for pieza in piezas)
+
+
+def _es_fijo(node: ast.AST) -> bool:
+    """Un literal o una constante del modulo, que por convencion va en mayusculas."""
+    return isinstance(node, ast.Constant) or (isinstance(node, ast.Name) and node.id.isupper())
+
 
 COMMITTED_SECRET_FILES = (".env", ".env.local", ".env.production", "credentials.json", "id_rsa")
 
@@ -61,23 +171,24 @@ class SecurityBasicsAnalyzer:
             parts = relative.parts
             if any(part in IGNORED_DIRECTORIES for part in parts):
                 continue
-            # Los archivos de prueba usan credenciales ficticias a proposito.
-            if any(p.lower() in {"test", "tests", "__tests__", "spec"} for p in parts):
+            display = str(relative).replace("\\", "/")
+            # Las pruebas usan credenciales ficticias y trucos a proposito, y lo
+            # minificado es codigo de terceros que nadie ha escrito aqui.
+            if es_archivo_de_prueba(display) or ".min." in path.name.lower():
                 continue
             try:
                 text = leer_texto(path)
             except OSError:
                 continue
             code_files += 1
-            display = str(relative).replace("\\", "/")
 
-            for match in _HARDCODED_SECRET.finditer(text):
-                if not _PLACEHOLDER.search(match.group(0)):
-                    hardcoded.append(display)
-                    break
-            if _DANGEROUS_EXEC.search(text):
+            if not es_material_ficticio(display) and any(
+                not _PLACEHOLDER.search(match.group(0)) for match in _HARDCODED_SECRET.finditer(text)
+            ):
+                hardcoded.append(display)
+            if _ejecuta_texto(path, text):
                 dangerous_exec.append(display)
-            if _SQL_CONCAT.search(text):
+            if _concatena_sql(path, text):
                 sql_concat.append(display)
 
         committed_secret_files = [
