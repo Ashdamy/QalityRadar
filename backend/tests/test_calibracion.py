@@ -14,17 +14,23 @@ No analizan repositorios reales a proposito: eso tarda minutos y necesita red.
 Se prueba la logica que produjo el error.
 """
 
+import inspect
 import json
+import re
 import tempfile
 from pathlib import Path
 
 import pytest
 
-from app.analyzers.base import FindingData
-from app.analyzers.repository.dependencies import _collect_packages
+from app.analyzers.base import AnalyzerResult, FindingData
+from app.analyzers.repository import dependencies
+from app.analyzers.repository.activity import ActivityAnalyzer
+from app.analyzers.repository.dependencies import DependenciesAnalyzer, _collect_packages
 from app.analyzers.repository.secrets_scan import _is_test_fixture
+from app.analyzers.repository.security_basics import SecurityBasicsAnalyzer
+from app.services.analysis_service import ANALYZERS, _merge_by_dimension
 from app.services.repo_service import _branch_not_found
-from app.services.scoring_service import calculate_overall_score
+from app.services.scoring_service import DIMENSION_RUBRICS, calculate_overall_score, score_dimension
 
 
 # --------------------------------------------------------------------------
@@ -255,3 +261,52 @@ def test_la_escala_sigue_discriminando():
         if not r.startswith("_")
     }
     assert nota["axios/axios"] > nota["pallets/flask"] > 50 > 10 > nota["octocat/Hello-World"]
+
+
+# --------------------------------------------------------------------------
+# Metricas que una rubrica puntua y nadie le entrega
+# --------------------------------------------------------------------------
+
+
+def _nota_de_seguridad(raiz: Path, monkeypatch) -> float:
+    """La nota de seguridad de un proyecto limpio, fusionada como en produccion."""
+    (raiz / "app.py").write_text("print('hola')\n", encoding="utf-8")
+    (raiz / ".gitignore").write_text(".env\n", encoding="utf-8")
+    (raiz / "requirements.txt").write_text("flask==3.0.3\n", encoding="utf-8")
+    # Sin red ni sandbox: OSV no conoce fallos y Gitleaks no encuentra nada.
+    monkeypatch.setattr(dependencies, "_query_osv", lambda paquetes: ([], "ok"))
+    gitleaks = AnalyzerResult(
+        dimension="security",
+        metrics={"secret_scan_available": True, "leaked_secret_count": 0},
+        findings=[],
+    )
+    resultados = [SecurityBasicsAnalyzer().analyze(raiz), gitleaks, DependenciesAnalyzer().analyze(raiz)]
+    metricas, hallazgos = _merge_by_dimension(resultados)["security"]
+    return score_dimension("security", metricas, hallazgos)
+
+
+def test_un_repositorio_impecable_llega_a_100_en_seguridad(tmp_path, monkeypatch):
+    """El dato del lockfile solo llegaba a portabilidad: el techo real era 92."""
+    (tmp_path / "poetry.lock").write_text("", encoding="utf-8")
+    assert _nota_de_seguridad(tmp_path, monkeypatch) == 100
+
+
+def test_sin_lockfile_se_quedan_fuera_sus_8_puntos(tmp_path, monkeypatch):
+    assert _nota_de_seguridad(tmp_path, monkeypatch) == 92
+
+
+@pytest.mark.parametrize("caracteristica", sorted(DIMENSION_RUBRICS))
+def test_toda_metrica_que_se_puntua_la_recoge_algun_analizador(caracteristica):
+    """Una rubrica solo ve las metricas de los analizadores de su caracteristica.
+
+    Si lee una que ninguno emite, esos puntos son imposibles de ganar y no hay
+    ningun error que lo delate.
+    """
+    codigo = "".join(
+        texto
+        for analizador in (*ANALYZERS, ActivityAnalyzer("duena/proyecto"))
+        if f'dimension="{caracteristica}"'
+        in (texto := Path(inspect.getfile(type(analizador))).read_text(encoding="utf-8"))
+    )
+    leidas = set(re.findall(r'm\.get\(\s*"(\w+)"', inspect.getsource(DIMENSION_RUBRICS[caracteristica])))
+    assert {m for m in leidas if f'"{m}"' not in codigo} == set()

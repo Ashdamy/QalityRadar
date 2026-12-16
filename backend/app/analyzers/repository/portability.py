@@ -32,6 +32,15 @@ CONTAINER_FILES = ("Dockerfile", "docker-compose.yml", "docker-compose.yaml", "C
 IAC_FILES = ("terraform", "ansible", "helm", "k8s", "kubernetes", ".github/workflows")
 
 
+def tiene_lockfile(repo_dir: Path) -> bool:
+    """True si el repositorio versiona el fichero de bloqueo de su gestor.
+
+    Lo usan dos caracteristicas: aqui cuenta para la instalabilidad, y en
+    seguridad para la integridad (ver `dependencies.py`).
+    """
+    return any((repo_dir / name).is_file() for name in LOCKFILES)
+
+
 class PortabilityAnalyzer:
     name = "portability"
 
@@ -60,7 +69,7 @@ class PortabilityAnalyzer:
                 hardcoded_paths.append(str(relative).replace("\\", "/"))
 
         has_container = any((repo_dir / name).is_file() for name in CONTAINER_FILES)
-        has_lockfile = any((repo_dir / name).is_file() for name in LOCKFILES)
+        has_lockfile = tiene_lockfile(repo_dir)
         has_env_example = any(
             (repo_dir / name).is_file() for name in (".env.example", ".env.sample", ".env.template")
         )

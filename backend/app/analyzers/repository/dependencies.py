@@ -21,6 +21,7 @@ from pathlib import Path
 import httpx
 
 from app.analyzers.base import AnalyzerResult, FindingData, es_archivo_del_repositorio, leer_texto
+from app.analyzers.repository.portability import tiene_lockfile
 
 OSV_BATCH_URL = "https://api.osv.dev/v1/querybatch"
 OSV_TIMEOUT_SECONDS = 20
@@ -41,6 +42,10 @@ class DependenciesAnalyzer:
             "declared_dependency_count": len(packages),
             "pinned_dependency_count": len(pinned),
             "dependency_ecosystems": sorted({p["ecosystem"] for p in packages}),
+            # La rubrica de seguridad tambien lo puntua, y cada caracteristica
+            # solo ve las metricas de sus propios analizadores. El hallazgo, en
+            # cambio, lo da solo portabilidad: es un unico problema.
+            "has_dependency_lockfile": tiene_lockfile(repo_dir),
         }
 
         findings: list[FindingData] = []

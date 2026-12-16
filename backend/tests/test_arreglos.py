@@ -7,8 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.analyzers.repository.dependencies import DependenciesAnalyzer
 from app.analyzers.repository.documentation import DocumentationAnalyzer
 from app.analyzers.repository.portability import PortabilityAnalyzer
+from app.analyzers.repository.security_basics import SecurityBasicsAnalyzer
 from app.analyzers.url.page_quality import (
     AccessibilityAnalyzer,
     CompatibilityAnalyzer,
@@ -260,7 +262,10 @@ def _analizar_repositorio():
 
 
 def test_un_arreglo_no_promete_puntos_por_metricas_que_no_se_recogen():
-    """Seguridad tambien puntua el lockfile, pero ahi no llega ese dato."""
+    """En los analisis antiguos, el dato del lockfile no llegaba a seguridad.
+
+    Su nota guardada no lo tuvo en cuenta, asi que tampoco se promete subirla.
+    """
     dimensiones, hallazgos = _analizar_repositorio()
     seguridad = {"code_files_scanned": 1}
     dimensiones.append(SimpleNamespace(
@@ -271,6 +276,27 @@ def test_un_arreglo_no_promete_puntos_por_metricas_que_no_se_recogen():
     )[0])
     assert arreglos["lockfile"]["gains"] == {"portability": 25}
     assert arreglos["contenedor"]["gains"] == {"portability": 25}
+
+
+def test_el_lockfile_suma_en_portabilidad_y_en_seguridad():
+    dimensiones, hallazgos = _analizar_repositorio()
+    with tempfile.TemporaryDirectory() as carpeta:
+        raiz = Path(carpeta)
+        (raiz / "app.py").write_text("print('hola')\n", encoding="utf-8")
+        resultados = [a().analyze(raiz) for a in (SecurityBasicsAnalyzer, DependenciesAnalyzer)]
+    seguridad = {k: v for r in resultados for k, v in r.metrics.items()}
+    dimensiones.append(SimpleNamespace(
+        name="security", raw_metrics=seguridad, weight=0.2, score=score_dimension("security", seguridad, [])
+    ))
+    hallazgos += [_fila(f) for r in resultados for f in r.findings]
+
+    arreglos, simulable = calcular_arreglos(
+        analysis_type="repository", dimensiones=dimensiones, hallazgos=hallazgos
+    )
+    assert simulable is True
+    # Un solo arreglo, aunque lo puntuen dos caracteristicas.
+    assert [a["id"] for a in arreglos].count("lockfile") == 1
+    assert _por_id(arreglos)["lockfile"]["gains"] == {"portability": 25, "security": 8}
 
 
 def test_las_dependencias_vulnerables_son_un_solo_arreglo():
