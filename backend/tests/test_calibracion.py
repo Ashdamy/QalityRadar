@@ -25,7 +25,8 @@ import pytest
 from app.analyzers.base import AnalyzerResult, FindingData
 from app.analyzers.repository import dependencies
 from app.analyzers.repository.activity import ActivityAnalyzer
-from app.analyzers.repository.dependencies import DependenciesAnalyzer, _collect_packages
+from app.analyzers.repository.dependencies import DependenciesAnalyzer
+from app.analyzers.repository.paquetes import recoger_paquetes
 from app.analyzers.repository.rutas import es_material_ficticio
 from app.analyzers.repository.security_basics import SecurityBasicsAnalyzer
 from app.services.analysis_service import ANALYZERS, _merge_by_dimension
@@ -109,7 +110,7 @@ name = "demo"
 dependencies = ["flask>=3.0", "werkzeug==3.0.1"]
 """,
     )
-    nombres = {p["name"] for p in _collect_packages(carpeta)}
+    nombres = {p.name for p in recoger_paquetes(carpeta)}
     assert nombres == {"flask", "werkzeug"}
 
 
@@ -123,7 +124,7 @@ dependencies = ["flask"]
 dev = ["pytest==8.0.0"]
 """,
     )
-    assert "pytest" in {p["name"] for p in _collect_packages(carpeta)}
+    assert "pytest" in {p.name for p in recoger_paquetes(carpeta)}
 
 
 def test_solo_se_consulta_la_version_cuando_es_exacta():
@@ -136,7 +137,7 @@ def test_solo_se_consulta_la_version_cuando_es_exacta():
 dependencies = ["flask>=3.0", "werkzeug==3.0.1"]
 """,
     )
-    porNombre = {p["name"]: p["version"] for p in _collect_packages(carpeta)}
+    porNombre = {p.name: p.version for p in recoger_paquetes(carpeta)}
     assert porNombre["werkzeug"] == "3.0.1"
     assert porNombre["flask"] is None
 
@@ -151,7 +152,7 @@ python = "^3.11"
 requests = "==2.31.0"
 """,
     )
-    paquetes = {p["name"]: p["version"] for p in _collect_packages(carpeta)}
+    paquetes = {p.name: p.version for p in recoger_paquetes(carpeta)}
     assert paquetes["requests"] == "2.31.0"
     # El interprete no es un paquete instalable.
     assert "python" not in paquetes
@@ -165,16 +166,16 @@ def test_un_marcador_de_entorno_no_estropea_el_nombre():
 dependencies = ['click; python_version>="3.8"']
 """,
     )
-    assert {p["name"] for p in _collect_packages(carpeta)} == {"click"}
+    assert {p.name for p in recoger_paquetes(carpeta)} == {"click"}
 
 
 def test_un_pyproject_ilegible_no_tumba_el_analisis():
     carpeta = _con_fichero("pyproject.toml", "esto no es TOML valido [[[")
-    assert _collect_packages(carpeta) == []
+    assert recoger_paquetes(carpeta) == []
 
 
 def test_sin_pyproject_no_pasa_nada():
-    assert _collect_packages(Path(tempfile.mkdtemp())) == []
+    assert recoger_paquetes(Path(tempfile.mkdtemp())) == []
 
 
 # --------------------------------------------------------------------------

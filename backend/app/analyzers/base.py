@@ -51,7 +51,7 @@ def esta_dentro(path: Path, repo_dir: Path) -> bool:
 MAX_BYTES_POR_ARCHIVO = 1_000_000
 
 
-def leer_texto(path: Path) -> str:
+def leer_texto(path: Path, tope: int = MAX_BYTES_POR_ARCHIVO) -> str:
     """Lee un archivo del repositorio con un tope de tamano.
 
     Los analizadores limitan **cuantos** archivos leen, pero no cuanto pesa
@@ -68,11 +68,14 @@ def leer_texto(path: Path) -> str:
     """
     try:
         with path.open("rb") as fichero:
-            crudo = fichero.read(MAX_BYTES_POR_ARCHIVO)
+            crudo = fichero.read(tope)
     except OSError:
         return ""
+    # `pip freeze > requirements.txt` en PowerShell escribe UTF-16: leido como
+    # UTF-8 sale una letra si y otra no, y el proyecto parece no tener nada.
+    codificacion = "utf-16" if crudo.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
     # `replace` tambien cubre el caracter partido por la mitad al cortar.
-    return crudo.decode("utf-8", errors="replace")
+    return crudo.decode(codificacion, errors="replace")
 
 
 def es_archivo_del_repositorio(path: Path, repo_dir: Path) -> bool:
