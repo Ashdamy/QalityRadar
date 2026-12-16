@@ -39,7 +39,7 @@ _IMPORT_JS = re.compile(
     \s* ["'`] ([^"'`\n]+) ["'`]
     """
 )
-_SCRIPT_DE_FUERA = re.compile(r"""(?i)<script\b[^>]*\bsrc\s*=\s*["']?(?:https?:)?//""")
+_SCRIPT_DE_FUERA = re.compile(r"""(?i)<script\b[^<>]{0,500}\bsrc\s*=\s*["']?(?:https?:)?//""")
 
 _MODULOS_DE_NODE = {
     "assert", "async_hooks", "buffer", "child_process", "cluster", "console", "constants", "crypto",

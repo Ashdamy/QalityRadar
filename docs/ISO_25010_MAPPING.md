@@ -204,12 +204,12 @@ En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar
 | | Gitleaks no encuentra secretos (solo si llegó a ejecutarse) | 20 |
 | **Integridad** (50) | Sin ejecución de código dinámico (`eval`, `exec`) | 12 |
 | | Sin SQL construido por concatenación | 12 |
-| | Dependencias fijadas con lockfile | 8 |
-| | Ninguna dependencia con vulnerabilidad conocida en OSV (solo si se consultó) | 18 |
+| | Dependencias fijadas con lockfile, o sin dependencias | 8 |
+| | Ninguna dependencia de producción con vulnerabilidad media o alta en OSV (solo si se consultó), o sin dependencias | 18 |
 | **No repudio**, **Responsabilidad**, **Autenticidad** | — | *sin medir* |
 | **Resistencia** (nueva en 2023) | — | *sin medir* en el repositorio |
 
-Lo que un escáner no llega a ejecutar no acredita nada: si Gitleaks falla o la consulta a OSV no responde, esos puntos no se dan. La **resistencia** sí se mide en el modo URL, sobre la aplicación desplegada.
+Lo que un escáner no llega a ejecutar no acredita nada: si Gitleaks falla o la consulta a OSV no responde, esos puntos no se dan. La versión de cada dependencia se toma del fichero de bloqueo (npm, Yarn, pnpm, Bun, Poetry, uv, PDM y Pipenv), en cualquier carpeta; si no se conoce la de al menos la mitad, tampoco se dan. Las herramientas de desarrollo vulnerables se avisan, pero no restan. La **resistencia** sí se mide en el modo URL, sobre la aplicación desplegada.
 
 ## Flexibilidad (antes portabilidad, peso 11,8%)
 
@@ -218,7 +218,7 @@ Lo que un escáner no llega a ejecutar no acredita nada: si Gitleaks falla o la 
 | Subcaracterística (2023) | Qué observamos | Puntos |
 |---|---|---|
 | **Instalabilidad** (50) | Definición de contenedor (Dockerfile) | 25 |
-| | Lockfile de dependencias | 25 |
+| | Lockfile de dependencias, o sin dependencias | 25 |
 | **Adaptabilidad** (30) | Configuración leída del entorno | 12 |
 | | Hay un `.env.example` | 8 |
 | | Sin rutas absolutas de una máquina concreta | 6 |

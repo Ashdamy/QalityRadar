@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, leer_texto
+from app.analyzers.repository.paquetes import tiene_lockfile
 from app.analyzers.repository.sin_dependencias import no_usa_dependencias
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 
@@ -25,21 +26,8 @@ _ENV_ACCESS = re.compile(r"(os\.environ|os\.getenv|process\.env|ENV\[|System\.ge
 # Rutas absolutas de la maquina del autor: rompen la portabilidad.
 _ABSOLUTE_PATH = re.compile(r"['\"](?:[A-Za-z]:\\\\?Users\\\\|/home/|/Users/)[^'\"]{3,}['\"]")
 
-LOCKFILES = (
-    "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock",
-    "Pipfile.lock", "Gemfile.lock", "go.sum", "Cargo.lock", "composer.lock",
-)
 CONTAINER_FILES = ("Dockerfile", "docker-compose.yml", "docker-compose.yaml", "Containerfile")
 IAC_FILES = ("terraform", "ansible", "helm", "k8s", "kubernetes", ".github/workflows")
-
-
-def tiene_lockfile(repo_dir: Path) -> bool:
-    """True si el repositorio versiona el fichero de bloqueo de su gestor.
-
-    Lo usan dos caracteristicas: aqui cuenta para la instalabilidad, y en
-    seguridad para la integridad (ver `dependencies.py`).
-    """
-    return any((repo_dir / name).is_file() for name in LOCKFILES)
 
 
 class PortabilityAnalyzer:

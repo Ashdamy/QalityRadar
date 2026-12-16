@@ -193,6 +193,7 @@ REGLAS_REPOSITORIO: tuple[Regla, ...] = (
     Regla("sql", r"^Posible SQL construido", "security", {"sql_concatenation_file_count": 0}),
     Regla("vulnerabilidades", r"^Dependencia vulnerable|dependencias vulnerables mas$", "security",
           {"vulnerable_dependency_count": 0}, agrupado="Dependencias con vulnerabilidades conocidas"),
+    Regla("vulnerabilidades-de-desarrollo", r"^\d+ herramientas de desarrollo con", "security"),
     Regla("sin-fijar", r"dependencias sin version fijada", "security"),
     # -- Fiabilidad ---------------------------------------------------------
     Regla("sin-tests", r"^El proyecto no tiene tests", "reliability", {"test_file_count": 1, "test_ratio": 0.1}),
