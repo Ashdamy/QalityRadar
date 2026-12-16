@@ -22,6 +22,7 @@ import httpx
 
 from app.analyzers.base import AnalyzerResult, FindingData, es_archivo_del_repositorio, leer_texto
 from app.analyzers.repository.portability import tiene_lockfile
+from app.analyzers.repository.sin_dependencias import no_usa_dependencias
 
 OSV_BATCH_URL = "https://api.osv.dev/v1/querybatch"
 OSV_TIMEOUT_SECONDS = 20
@@ -46,12 +47,17 @@ class DependenciesAnalyzer:
             # solo ve las metricas de sus propios analizadores. El hallazgo, en
             # cambio, lo da solo portabilidad: es un unico problema.
             "has_dependency_lockfile": tiene_lockfile(repo_dir),
+            "has_no_dependencies": not packages and no_usa_dependencias(repo_dir),
         }
 
         findings: list[FindingData] = []
 
         if not packages:
-            metrics["vulnerability_scan_status"] = "sin dependencias declaradas"
+            metrics["vulnerability_scan_status"] = (
+                "sin dependencias"
+                if metrics["has_no_dependencies"]
+                else "no se encontraron dependencias que se puedan leer"
+            )
             return AnalyzerResult(dimension="security", metrics=metrics, findings=findings)
 
         vulnerable, status = _query_osv(pinned[:MAX_PACKAGES_TO_QUERY])

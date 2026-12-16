@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, leer_texto
+from app.analyzers.repository.sin_dependencias import no_usa_dependencias
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 
 CODE_EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rb"}
@@ -70,6 +71,9 @@ class PortabilityAnalyzer:
 
         has_container = any((repo_dir / name).is_file() for name in CONTAINER_FILES)
         has_lockfile = tiene_lockfile(repo_dir)
+        # Sin dependencias no hay versiones que bloquear: pedir un lockfile
+        # seria pedir un archivo vacio.
+        sin_dependencias = not has_lockfile and no_usa_dependencias(repo_dir)
         has_env_example = any(
             (repo_dir / name).is_file() for name in (".env.example", ".env.sample", ".env.template")
         )
@@ -78,6 +82,7 @@ class PortabilityAnalyzer:
         metrics = {
             "has_container_definition": has_container,
             "has_dependency_lockfile": has_lockfile,
+            "has_no_dependencies": sin_dependencias,
             "has_env_example": has_env_example,
             "has_infrastructure_as_code": has_iac,
             "uses_environment_config": files_with_env_config > 0,
@@ -99,7 +104,7 @@ class PortabilityAnalyzer:
                     recommendation="Sustituyelas por rutas relativas o valores de configuracion.",
                 )
             )
-        if not has_lockfile:
+        if not has_lockfile and not sin_dependencias:
             findings.append(
                 FindingData(
                     type="dependency",

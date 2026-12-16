@@ -249,7 +249,7 @@ def test_las_violaciones_de_axe_se_arreglan_juntas():
 def _analizar_repositorio():
     with tempfile.TemporaryDirectory() as carpeta:
         raiz = Path(carpeta)
-        (raiz / "app.py").write_text("print('hola')\n", encoding="utf-8")
+        (raiz / "app.py").write_text("import flask\n", encoding="utf-8")
         resultados = [a().analyze(raiz) for a in (DocumentationAnalyzer, PortabilityAnalyzer)]
     dimensiones = [
         SimpleNamespace(
@@ -282,7 +282,7 @@ def test_el_lockfile_suma_en_portabilidad_y_en_seguridad():
     dimensiones, hallazgos = _analizar_repositorio()
     with tempfile.TemporaryDirectory() as carpeta:
         raiz = Path(carpeta)
-        (raiz / "app.py").write_text("print('hola')\n", encoding="utf-8")
+        (raiz / "app.py").write_text("import flask\n", encoding="utf-8")
         resultados = [a().analyze(raiz) for a in (SecurityBasicsAnalyzer, DependenciesAnalyzer)]
     seguridad = {k: v for r in resultados for k, v in r.metrics.items()}
     dimensiones.append(SimpleNamespace(

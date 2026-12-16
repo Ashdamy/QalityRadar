@@ -558,13 +558,16 @@ def _score_security(m: dict) -> float:
         )
     )
     # -- Integridad (50 pts) --------------------------------------------------
+    # Quien no usa codigo de terceros no tiene nada que auditar ni que bloquear.
+    # Es una comprobacion, no una suposicion: ver `sin_dependencias.py`.
+    sin_dependencias = m.get("has_no_dependencies", False)
     integridad = (
         _award(m.get("dangerous_eval_file_count", 0) == 0, 12)
         + _award(m.get("sql_concatenation_file_count", 0) == 0, 12)
-        + _award(m.get("has_dependency_lockfile", False), 8)
+        + _award(m.get("has_dependency_lockfile", False) or sin_dependencias, 8)
         + _award(
-            m.get("vulnerability_scan_status") in {"ok", "sin dependencias declaradas"}
-            and m.get("vulnerable_dependency_count", 1) == 0,
+            sin_dependencias
+            or (m.get("vulnerability_scan_status") == "ok" and m.get("vulnerable_dependency_count", 1) == 0),
             18,
         )
     )
@@ -581,7 +584,7 @@ def _score_portability(m: dict) -> float:
     # -- Instalabilidad (50 pts) ---------------------------------------------
     instalabilidad = (
         _award(m.get("has_container_definition", False), 25)
-        + _award(m.get("has_dependency_lockfile", False), 25)
+        + _award(m.get("has_dependency_lockfile", False) or m.get("has_no_dependencies", False), 25)
     )
     # -- Adaptabilidad (30 pts) ----------------------------------------------
     adaptabilidad = (
@@ -808,7 +811,7 @@ def calculate_overall_score(
 
 # Metricas que describen cuanto se pudo mirar, no como es el codigo: no
 # cuentan como evidencia.
-_NO_SON_EVIDENCIA = {"language_coverage"}
+_NO_SON_EVIDENCIA = {"language_coverage", "has_no_dependencies"}
 
 
 def calculate_confidence(results: list[AnalyzerResult]) -> float:
