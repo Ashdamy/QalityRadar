@@ -11,7 +11,7 @@ import {
 } from "@/lib/api";
 import { clearToken, haySesion } from "@/lib/auth";
 import { colorDeNota } from "@/lib/calificacion";
-import { RadarMark } from "@/components/RadarMark";
+import { Cabecera } from "@/components/Cabecera";
 import { Cargando } from "@/components/RadarCargando";
 
 // Estados desde los que todavía se puede cancelar, y desde los que se puede
@@ -99,19 +99,10 @@ export default function AnalysesPage() {
 
   return (
     <main className="flex min-h-screen w-full flex-col bg-bg text-text">
-      <div className="flex items-center justify-between border-b border-border px-8 py-4">
-        <button
-          type="button"
-          onClick={() => router.push("/analyze")}
-          className="flex items-center gap-[10px] focus:outline-none focus:ring-[3px] focus:ring-accentDim"
-        >
-          <RadarMark size={20} />
-          <span className="text-[14.5px] font-semibold">QalitiRadar</span>
-        </button>
-      </div>
+      <Cabecera />
 
       <div className="mx-auto w-full max-w-[860px] px-8 py-10">
-        <h1 className="mb-1.5 text-[22px] font-semibold tracking-[-0.01em]">Tus análisis</h1>
+        <h1 className="mb-1.5 text-[22px] font-semibold tracking-[-0.01em]">Mis análisis</h1>
         <p className="mb-7 text-[13.5px] text-muted">
           Todo lo que has analizado, de lo más reciente a lo más antiguo.
         </p>
@@ -129,7 +120,7 @@ export default function AnalysesPage() {
             Todavía no has analizado nada.{" "}
             <button
               type="button"
-              onClick={() => router.push("/analyze")}
+              onClick={() => router.push("/repositories")}
               className="text-accent underline focus:outline-none focus:ring-[3px] focus:ring-accentDim"
             >
               Empieza por aquí

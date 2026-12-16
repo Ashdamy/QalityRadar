@@ -13,11 +13,9 @@ import {
   type MonitorList,
   type Repository,
 } from "@/lib/api";
-import { clearToken, endSession, haySesion } from "@/lib/auth";
+import { clearToken, haySesion } from "@/lib/auth";
 import { colorDeNota } from "@/lib/calificacion";
-import { RadarMark } from "@/components/RadarMark";
-import Link from "next/link";
-import { NotificationBell } from "@/components/NotificationBell";
+import { Cabecera } from "@/components/Cabecera";
 import { Sparkline } from "@/components/Sparkline";
 import { Cargando } from "@/components/RadarCargando";
 
@@ -315,30 +313,7 @@ export default function MonitorsPage() {
 
   return (
     <main className="flex min-h-screen w-full flex-col bg-bg text-text">
-      <div className="flex items-center justify-between border-b border-border px-8 py-4">
-        <button
-          type="button"
-          onClick={() => router.push("/analyze")}
-          className="flex items-center gap-[10px] focus:outline-none focus:ring-[3px] focus:ring-accentDim"
-        >
-          <RadarMark size={20} />
-          <span className="text-[14.5px] font-semibold">QalitiRadar</span>
-        </button>
-        <div className="flex items-center gap-3">
-          <NotificationBell />
-          <Link href="/cuenta" className="text-[13px] text-muted hover:text-text focus:outline-none focus:ring-[3px] focus:ring-accentDim">Mi cuenta</Link>
-          <button
-            type="button"
-            onClick={async () => {
-              await endSession();
-              router.push("/");
-            }}
-            className="text-[13px] text-muted hover:text-text focus:outline-none focus:ring-[3px] focus:ring-accentDim"
-          >
-            Cerrar sesión
-          </button>
-        </div>
-      </div>
+      <Cabecera />
 
       <div className="mx-auto w-full max-w-[940px] px-8 pb-[72px] pt-10">
         <h1 className="mb-[5px] text-[22px] font-semibold tracking-[-0.01em]">Seguimiento</h1>

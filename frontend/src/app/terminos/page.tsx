@@ -19,8 +19,7 @@ export default function TerminosPage() {
 
       <h2>1. Qué es QalitiRadar</h2>
       <p>
-        Una herramienta que analiza repositorios de código y aplicaciones web desplegadas, y resume su calidad con una
-        nota basada en el modelo ISO/IEC 25010. Hoy es gratuita y tiene límites de uso por cuenta. Podemos cambiar sus
+        Una herramienta que analiza repositorios de código y resume su calidad con una nota basada en el modelo ISO/IEC 25010. Hoy es gratuita y tiene límites de uso por cuenta. Podemos cambiar sus
         funciones o sus límites; si alguna vez introducimos planes de pago, te avisaremos antes y nunca cobraremos nada
         que no hayas contratado expresamente.
       </p>

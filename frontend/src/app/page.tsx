@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AccesoPortada } from "@/components/AccesoPortada";
 import { RadarMark } from "@/components/RadarMark";
-import { ModosDeAnalisis } from "@/components/ModosDeAnalisis";
 import { SITE_DESCRIPTION, SITE_URL } from "@/lib/sitio";
 
 // Pagina de servidor a proposito: llega a Google ya renderizada. Lo unico
-// interactivo, el selector de modos, es un componente de cliente aparte.
+// que depende
+// del visitante, los botones de acceso, es un componente de cliente aparte.
 export const metadata: Metadata = {
   title: { absolute: "QalitiRadar — Mide la calidad de tu software con ISO/IEC 25010" },
   description: SITE_DESCRIPTION,
@@ -28,7 +29,7 @@ const PASOS = [
   {
     titulo: "Conecta",
     texto:
-      "Entra con GitHub y elige un repositorio, o pega la URL de tu aplicación. Solo pedimos permiso de lectura.",
+      "Entra con GitHub y elige un repositorio. Solo pedimos permiso de lectura.",
   },
   {
     titulo: "Analizamos en una caja cerrada",
@@ -45,29 +46,27 @@ const PASOS = [
 const DIMENSIONES = [
   {
     nombre: "Seguridad",
-    texto:
-      "Secretos filtrados, patrones inseguros, dependencias con vulnerabilidades conocidas y cabeceras de seguridad.",
+    texto: "Secretos filtrados, patrones inseguros y dependencias con vulnerabilidades conocidas.",
   },
   {
     nombre: "Fiabilidad",
-    texto: "Pruebas, integración continua y manejo de errores: lo que evita que un cambio rompa lo que ya funcionaba.",
+    texto: "Pruebas y manejo de errores: lo que evita que un cambio rompa lo que ya funcionaba.",
   },
   {
     nombre: "Mantenibilidad",
     texto: "Estructura, tamaño de archivos, deuda marcada en el código y facilidad para que otra persona lo entienda.",
   },
   {
-    nombre: "Eficiencia de desempeño",
-    texto: "Lo que tarda tu aplicación en cargar y responder, medido sobre la versión que ven tus usuarios.",
+    nombre: "Adecuación funcional",
+    texto: "Documentación, licencia y lo que deja claro qué hace el proyecto y cómo usarlo.",
   },
   {
-    nombre: "Accesibilidad",
-    texto: "Contraste, etiquetas y navegación con teclado: si todas las personas pueden usar lo que construiste.",
+    nombre: "Flexibilidad",
+    texto: "Contenedores, configuración e integración continua: si funciona en otra máquina sin sorpresas.",
   },
   {
-    nombre: "Y cuatro más",
-    texto:
-      "Adecuación funcional, flexibilidad, capacidad de interacción y compatibilidad.",
+    nombre: "Salud del proyecto",
+    texto: "Commits, issues y actividad. Se enseña aparte: no es calidad según la norma ni entra en la nota.",
   },
 ];
 
@@ -121,12 +120,12 @@ const PREGUNTAS = [
   {
     pregunta: "¿Funciona con repositorios privados?",
     respuesta:
-      "Por ahora, solo con repositorios públicos de GitHub; los privados están en camino. Mientras tanto, puedes analizar la versión desplegada de cualquier aplicación con el modo URL.",
+      "Por ahora, solo con repositorios públicos de GitHub; los privados están en camino.",
   },
   {
     pregunta: "¿En qué se diferencia de un linter?",
     respuesta:
-      "Un linter revisa líneas de código. QalitiRadar mira el proyecto entero —pruebas, dependencias, documentación, actividad— y también la aplicación en producción, y lo resume en una nota comparable en el tiempo.",
+      "Un linter revisa líneas de código. QalitiRadar mira el proyecto entero —pruebas, dependencias, documentación, actividad— y lo resume en una nota comparable en el tiempo.",
   },
   {
     pregunta: "¿Es una certificación ISO?",
@@ -182,21 +181,13 @@ export default function Landing() {
             <span className="text-base font-semibold tracking-[0.01em]">QalitiRadar</span>
           </Link>
           <div className="hidden items-center gap-7 text-sm md:flex">
-            <a href="#modos" className="text-muted hover:text-text">Cómo funciona</a>
             <a href="#dimensiones" className="text-muted hover:text-text">Qué mide</a>
+            <a href="#pasos" className="text-muted hover:text-text">Cómo funciona</a>
             <a href="#escala" className="text-muted hover:text-text">La escala</a>
             <a href="#preguntas" className="text-muted hover:text-text">Preguntas</a>
           </div>
           <div className="flex items-center gap-2 text-sm">
-            <Link href="/entrar" className="hidden px-3.5 py-2.5 text-text hover:text-accent sm:inline">
-              Iniciar sesión
-            </Link>
-            <Link
-              href="/entrar"
-              className="inline-flex min-h-[44px] items-center rounded-lg bg-accent px-4 font-semibold text-onAccent hover:bg-accentStrong"
-            >
-              Analizar gratis
-            </Link>
+            <AccesoPortada />
           </div>
         </nav>
       </header>
@@ -206,19 +197,19 @@ export default function Landing() {
           <div className={`${CUADRICULA} opacity-20`} aria-hidden="true" />
           <div className="relative mx-auto flex max-w-[1200px] flex-col items-center gap-14 lg:flex-row">
             <div className="min-w-0 flex-1">
-              <Etiqueta>ISO/IEC 25010 · CÓDIGO Y PRODUCCIÓN</Etiqueta>
+              <Etiqueta>ISO/IEC 25010</Etiqueta>
               <h1 className="mb-[22px] text-[40px] font-bold leading-[1.05] tracking-[-0.025em] md:text-[60px]">
                 Mide la calidad de tu software antes de que la midan tus usuarios.
               </h1>
               <p className="mb-[34px] max-w-[560px] text-[19px] leading-[1.6] text-muted">
-                Conecta un repositorio de GitHub o pega la URL de tu aplicación. En minutos tienes una nota de
-                0 a 100, los problemas que la bajan y qué arreglar primero. Sin instalar nada.
+                Conecta un repositorio de GitHub. En minutos tienes una nota de 0 a 100, los problemas que la bajan y
+                qué arreglar primero. Sin instalar nada.
               </p>
               <div className="mb-[26px] flex flex-wrap gap-3">
                 <Link href="/entrar" className={BOTON_PRIMARIO}>
                   Analizar mi proyecto gratis <span aria-hidden="true">→</span>
                 </Link>
-                <a href="#modos" className={BOTON_SECUNDARIO}>
+                <a href="#dimensiones" className={BOTON_SECUNDARIO}>
                   Ver qué analiza
                 </a>
               </div>
@@ -261,7 +252,7 @@ export default function Landing() {
                   <text x="290" y="240">SEGURIDAD</text>
                   <text x="160" y="320" textAnchor="middle">MANTENIBILIDAD</text>
                   <text x="30" y="240" textAnchor="end">FLEXIBILIDAD</text>
-                  <text x="30" y="86" textAnchor="end">COMPATIBILIDAD</text>
+                  <text x="30" y="86" textAnchor="end">SALUD</text>
                 </g>
               </svg>
             </div>
@@ -272,46 +263,18 @@ export default function Landing() {
           <p className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-center gap-x-10 gap-y-3.5 font-mono text-sm text-muted">
             <span className="text-text">Analiza con herramientas abiertas y probadas:</span>
             <span>Gitleaks</span>
-            <span>Semgrep</span>
             <span>OSV</span>
             <span>GitHub API</span>
           </p>
         </section>
 
-        <section id="modos" className="scroll-mt-20 px-6 py-[72px] md:py-28">
-          <div className="mx-auto max-w-[1200px]">
-            <Etiqueta>TRES FORMAS DE MIRAR</Etiqueta>
-            <h2 className={`${H2} mb-4 max-w-[760px]`}>El código cuenta una historia. Producción, otra.</h2>
-            <p className="mb-10 max-w-[700px] text-lg text-muted">
-              Analiza el repositorio, la aplicación desplegada o las dos a la vez. Cuando no coinciden, QalitiRadar te
-              explica por qué.
-            </p>
-            <ModosDeAnalisis />
-          </div>
-        </section>
-
-        <section className="border-y border-border bg-panel px-6 py-[72px] md:py-28">
-          <div className="mx-auto max-w-[1200px]">
-            <Etiqueta>EN TRES PASOS</Etiqueta>
-            <h2 className={`${H2} mb-12`}>De un enlace a un plan de mejora.</h2>
-            <ol className="grid grid-cols-1 gap-6 md:grid-cols-3">
-              {PASOS.map((paso, i) => (
-                <li key={paso.titulo} className={`border-t-2 pt-6 ${i === 0 ? "border-accent" : "border-border"}`}>
-                  <p className={`mb-3 font-mono text-sm ${i === 0 ? "text-accent" : "text-muted"}`}>0{i + 1}</p>
-                  <h3 className="mb-2.5 text-[21px] font-semibold">{paso.titulo}</h3>
-                  <p className="text-muted">{paso.texto}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
         <section id="dimensiones" className="scroll-mt-20 px-6 py-[72px] md:py-28">
           <div className="mx-auto max-w-[1200px]">
-            <Etiqueta>QUÉ MIDE</Etiqueta>
-            <h2 className={`${H2} mb-4 max-w-[760px]`}>8 de las 9 características ISO, un solo informe.</h2>
+            <Etiqueta>QUÉ MIRAMOS</Etiqueta>
+            <h2 className={`${H2} mb-4 max-w-[760px]`}>Tu repositorio, por dentro.</h2>
             <p className="mb-12 max-w-[700px] text-lg text-muted">
-              Basado en ISO/IEC 25010, el estándar internacional de calidad del producto software.
+              5 de las 9 características de ISO/IEC 25010, el estándar internacional de calidad del producto
+              software, en un solo informe.
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {DIMENSIONES.map((d) => (
@@ -321,6 +284,22 @@ export default function Landing() {
                 </div>
               ))}
             </div>
+          </div>
+        </section>
+
+        <section id="pasos" className="scroll-mt-20 border-t border-border bg-panel px-6 py-[72px] md:py-28">
+          <div className="mx-auto max-w-[1200px]">
+            <Etiqueta>EN TRES PASOS</Etiqueta>
+            <h2 className={`${H2} mb-12`}>De un repositorio a un plan de mejora.</h2>
+            <ol className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              {PASOS.map((paso, i) => (
+                <li key={paso.titulo} className={`border-t-2 pt-6 ${i === 0 ? "border-accent" : "border-border"}`}>
+                  <p className={`mb-3 font-mono text-sm ${i === 0 ? "text-accent" : "text-muted"}`}>0{i + 1}</p>
+                  <h3 className="mb-2.5 text-[21px] font-semibold">{paso.titulo}</h3>
+                  <p className="text-muted">{paso.texto}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 

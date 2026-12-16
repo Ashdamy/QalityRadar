@@ -10,10 +10,8 @@ import {
   startRepositoryAnalysis,
   type Repository,
 } from "@/lib/api";
-import { clearToken, endSession, haySesion } from "@/lib/auth";
-import { RadarMark } from "@/components/RadarMark";
-import Link from "next/link";
-import { NotificationBell } from "@/components/NotificationBell";
+import { clearToken, haySesion } from "@/lib/auth";
+import { Cabecera } from "@/components/Cabecera";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { GithubButton } from "@/components/GithubButton";
 import { Cargando } from "@/components/RadarCargando";
@@ -111,12 +109,6 @@ export default function RepositoriesPage() {
     );
   }, [state, query]);
 
-  async function handleLogout() {
-    // endSession y no clearToken: hay que invalidarlo tambien en el servidor.
-    await endSession();
-    router.push("/");
-  }
-
   async function handleConnectGithub() {
     setGithubPending(true);
     try {
@@ -176,27 +168,7 @@ export default function RepositoriesPage() {
 
   return (
     <main className="flex min-h-screen w-full flex-col bg-bg text-text">
-      <div className="flex items-center justify-between border-b border-border px-8 py-4">
-        <button
-          type="button"
-          onClick={() => router.push("/analyze")}
-          className="flex items-center gap-[10px] focus:outline-none focus:ring-[3px] focus:ring-accentDim"
-        >
-          <RadarMark size={20} />
-          <span className="text-[14.5px] font-semibold">QalitiRadar</span>
-        </button>
-        <div className="flex items-center gap-[14px]">
-          <NotificationBell />
-          <Link href="/cuenta" className="text-[13px] text-muted hover:text-text focus:outline-none focus:ring-[3px] focus:ring-accentDim">Mi cuenta</Link>
-                    <button
-            type="button"
-            onClick={handleLogout}
-            className="cursor-pointer text-[13px] text-muted hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
-          >
-            Cerrar sesión
-          </button>
-        </div>
-      </div>
+      <Cabecera />
 
       <div className="mx-auto flex w-full max-w-[900px] flex-1 flex-col gap-5 p-8">
         <div>

@@ -5,8 +5,6 @@ import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ApiError,
-  analyzeCombined,
-  analyzeUrl,
   cancelAnalysis,
   getAnalysis,
   retryAnalysis,
@@ -14,10 +12,9 @@ import {
   type Analysis,
 } from "@/lib/api";
 import { clearToken, haySesion } from "@/lib/auth";
-import { NotificationBell } from "@/components/NotificationBell";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Cargando, RadarCargando } from "@/components/RadarCargando";
-import { RadarMark } from "@/components/RadarMark";
+import { Cabecera } from "@/components/Cabecera";
 import { Informe, tituloDelInforme } from "@/components/informe/Informe";
 
 const EN_MARCHA: ReadonlySet<Analysis["status"]> = new Set(["pending", "cloning", "running", "scoring"]);
@@ -45,9 +42,6 @@ const FALLO: Partial<Record<Analysis["status"], { titulo: string; texto: string 
   cancelled: { titulo: "Análisis cancelado", texto: "Puedes volver a lanzarlo cuando quieras." },
 };
 
-const ENLACE_CABECERA =
-  "rounded-[4px] hover:text-text focus:outline-none focus-visible:ring-[3px] focus-visible:ring-accentDim";
-
 function Progreso({
   analysis,
   lento,
@@ -70,7 +64,7 @@ function Progreso({
         {lento
           ? "Está tardando más de lo normal. Puedes esperar o volver más tarde."
           : "Puede tardar un par de minutos."}{" "}
-        Si cierras esta página, lo encontrarás en «Tus análisis».
+        Si cierras esta página, lo encontrarás en «Mis análisis».
       </p>
       <p role="status" className="sr-only">
         {pasos[actual]?.texto}
@@ -190,39 +184,17 @@ export default function AnalysisPage({ params }: { params: Promise<{ id: string 
     }
   }
 
-  async function repetir(anterior: Analysis) {
-    const { repository_id: repositorio, target_url: url } = anterior;
-    const nuevo =
-      repositorio && url
-        ? await analyzeCombined(repositorio, url)
-        : repositorio
-          ? await startRepositoryAnalysis(repositorio)
-          : await analyzeUrl(url ?? "");
+  async function repetir(repositorio: string) {
+    const nuevo = await startRepositoryAnalysis(repositorio);
     router.push(`/analyses/${nuevo.analysis_id}`);
   }
 
   const fallo = analysis ? FALLO[analysis.status] : undefined;
+  const repositorio = analysis?.repository_id;
 
   return (
     <main className="flex min-h-screen w-full flex-col bg-bg text-text">
-      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b border-border px-5 py-4 sm:px-8">
-        <Link
-          href="/analyze"
-          className="flex items-center gap-[10px] rounded-[4px] focus:outline-none focus-visible:ring-[3px] focus-visible:ring-accentDim"
-        >
-          <RadarMark size={20} />
-          <span className="text-[14.5px] font-semibold">QalitiRadar</span>
-        </Link>
-        <div className="flex items-center gap-[14px] text-[13px] text-muted">
-          <NotificationBell />
-          <Link href="/analyses" className={ENLACE_CABECERA}>
-            Tus análisis
-          </Link>
-          <Link href="/cuenta" className={ENLACE_CABECERA}>
-            Mi cuenta
-          </Link>
-        </div>
-      </div>
+      <Cabecera />
 
       {!error && analysis?.status === "completed" ? (
         <Informe
@@ -230,7 +202,11 @@ export default function AnalysisPage({ params }: { params: Promise<{ id: string 
           key={analysis.id}
           analysis={analysis}
           onAnalysisChange={setAnalysis}
-          onRepetir={analysis.repository_id || analysis.target_url ? () => repetir(analysis) : undefined}
+          // Los informes de webs y los combinados se siguen viendo, pero la
+          // interfaz ya no lanza otros nuevos.
+          onRepetir={
+            repositorio && analysis.analysis_type === "repository" ? () => repetir(repositorio) : undefined
+          }
         />
       ) : (
         <div className="mx-auto flex w-full max-w-[1160px] flex-1 flex-col px-5 pb-[72px] pt-10 sm:px-6">
@@ -246,7 +222,7 @@ export default function AnalysisPage({ params }: { params: Promise<{ id: string 
                 {error}
               </p>
               <Link href="/analyses" className="mt-3 inline-block text-[15px] text-accent underline underline-offset-2">
-                Ir a tus análisis
+                Ir a Mis análisis
               </Link>
             </div>
           ) : !analysis ? (

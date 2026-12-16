@@ -1,17 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
-import { crearCuentaYEntrar as crearCuentaVerificadaYEntrar } from "./cuenta";
+import { crearCuentaYEntrar as crearCuentaVerificadaYEntrar, lanzarAnalisisDeUrl } from "./cuenta";
 
 /**
  * Recorridos completos contra la aplicación real: navegador → frontend →
  * backend → worker → Postgres/Redis. Nada simulado.
  *
  * Alcance declarado: el flujo de URL se prueba entero porque solo necesita una
- * cuenta con contraseña. Los flujos de repositorio y combinado **no** se
- * automatizan aquí: ambos parten de repositorios traídos de GitHub, y eso
- * exige un token OAuth real que no se puede obtener sin intervención humana.
- * Fingir ese paso probaría el simulacro, no el sistema. De esos dos flujos se
- * comprueba lo que sí es honesto comprobar: que la pantalla existe, exige
- * sesión y pide lo que debe.
+ * cuenta con contraseña; la interfaz ya no lo ofrece, así que se lanza por la
+ * API y se recorre su informe, que es el mismo de los repositorios. El análisis
+ * de repositorios **no** se automatiza aquí: parte de repositorios traídos de
+ * GitHub, y eso exige un token OAuth real que no se puede obtener sin
+ * intervención humana. Fingir ese paso probaría el simulacro, no el sistema.
+ * De ese flujo se comprueba lo que sí es honesto comprobar: que la pantalla
+ * existe, exige sesión y ofrece conectar GitHub.
  */
 
 // Una cuenta nueva por prueba. Compartirla haria que el segundo registro
@@ -41,7 +42,7 @@ async function crearCuentaYEntrar(page: Page) {
 test.beforeAll(async ({ browser }) => {
   const contexto = await browser.newContext();
   const pagina = await contexto.newPage();
-  for (const ruta of ["/entrar", "/verificar-email", "/analyze", "/analyze/url", "/analyze/combined", "/repositories"]) {
+  for (const ruta of ["/entrar", "/verificar-email", "/repositories", "/analyses", "/monitors"]) {
     await pagina.goto(ruta).catch(() => {});
   }
   await contexto.close();
@@ -51,14 +52,8 @@ test.describe("Flujo de URL, de principio a fin", () => {
   test("registro, análisis, resultado, compartir y enlace público", async ({ page }) => {
     await crearCuentaYEntrar(page);
 
-    // -- Elegir modo -------------------------------------------------------
-    await expect(page.getByRole("heading", { name: "¿Qué quieres analizar?" })).toBeVisible();
-    await page.getByRole("button", { name: /Analizar URL/ }).click();
-    await expect(page).toHaveURL(/\/analyze\/url/);
-
     // -- Lanzar el análisis ------------------------------------------------
-    await page.locator("#url").fill(URL_OBJETIVO);
-    await page.getByRole("button", { name: "Analizar", exact: true }).click();
+    await page.goto(`/analyses/${await lanzarAnalisisDeUrl(page, URL_OBJETIVO)}`);
 
     // El análisis es real: se descarga la página y se puntúan cinco
     // dimensiones, así que puede tardar.
@@ -72,6 +67,8 @@ test.describe("Flujo de URL, de principio a fin", () => {
     await expect(page.getByText("de 100", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "De dónde sale la nota" })).toBeVisible();
     await expect(page.getByText(/La confianza de la medición es del/)).toBeVisible();
+    // Un informe de web se sigue viendo, pero no se puede pedir otro.
+    await expect(page.getByRole("button", { name: "Volver a analizar" })).toHaveCount(0);
 
     // -- Al elegir un arreglo, su detalle sale al lado ---------------------
     const detalle = page.getByRole("complementary", { name: "Detalle" });
@@ -143,30 +140,43 @@ test.describe("Flujo de URL, de principio a fin", () => {
 
 test.describe("Puertas de acceso", () => {
   test("las pantallas con sesión redirigen si no la hay", async ({ page }) => {
-    for (const ruta of ["/analyze", "/analyze/url", "/analyze/combined", "/repositories"]) {
+    for (const ruta of ["/analyze", "/analyze/url", "/repositories", "/analyses", "/monitors"]) {
       await page.goto(ruta);
       await expect(page).toHaveURL("http://localhost:3000/entrar", { timeout: 15_000 });
     }
   });
 
-  test("el modo combinado pide repositorio y dirección", async ({ page }) => {
+  test("al entrar se ven los repositorios, y el menú lleva a lo demás", async ({ page }) => {
     await crearCuentaYEntrar(page);
-    await page.goto("/analyze/combined");
+    // Una cuenta con correo todavía no tiene GitHub conectado.
+    await expect(page.getByRole("button", { name: "Conectar GitHub" })).toBeVisible({ timeout: 30_000 });
 
-    await expect(
-      page.getByRole("heading", { name: /Compara tu repositorio con su despliegue/ }),
-    ).toBeVisible();
-    await expect(page.locator("#repositorio")).toBeVisible();
-    await expect(page.locator("#url")).toBeVisible();
-
-    // Sin los dos campos rellenos no se puede lanzar nada.
-    await expect(page.getByRole("button", { name: /Analizar ambos/ })).toBeDisabled();
+    const menu = page.getByRole("navigation", { name: "Principal" });
+    for (const [nombre, ruta] of [
+      ["Mis análisis", "/analyses"],
+      ["Seguimiento", "/monitors"],
+      ["Repositorios", "/repositories"],
+    ]) {
+      await menu.getByRole("link", { name: nombre }).click();
+      await expect(page).toHaveURL(new RegExp(`${ruta}$`), { timeout: 30_000 });
+      await expect(menu.getByRole("link", { name: nombre })).toHaveAttribute("aria-current", "page");
+    }
   });
 
-  test("los tres modos se ofrecen desde la pantalla de inicio", async ({ page }) => {
+  test("el logo lleva a la portada, que reconoce la sesión", async ({ page }) => {
     await crearCuentaYEntrar(page);
-    for (const modo of ["Analizar repositorio", "Analizar URL", "Analizar ambos"]) {
-      await expect(page.getByRole("heading", { name: modo })).toBeVisible();
+    await page.getByRole("link", { name: "QalitiRadar" }).click();
+    await expect(page).toHaveURL("http://localhost:3000/", { timeout: 30_000 });
+    await expect(page.getByRole("link", { name: "Iniciar sesión" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Ir a mis repositorios" }).click();
+    await expect(page).toHaveURL(/\/repositories$/, { timeout: 30_000 });
+  });
+
+  test("las direcciones de los modos retirados llevan a los repositorios", async ({ page }) => {
+    await crearCuentaYEntrar(page);
+    for (const ruta of ["/analyze", "/analyze/url", "/analyze/combined"]) {
+      await page.goto(ruta);
+      await expect(page).toHaveURL(/\/repositories$/, { timeout: 30_000 });
     }
   });
 });

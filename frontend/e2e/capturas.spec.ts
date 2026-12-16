@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { crearCuentaYEntrar } from "./cuenta";
+import { crearCuentaYEntrar, lanzarAnalisisDeUrl } from "./cuenta";
 
 /**
  * Genera las capturas del README recorriendo la aplicación de verdad.
@@ -49,19 +49,13 @@ test("captura el recorrido completo", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Crear cuenta" }).first()).toBeVisible();
   await guardar(page, "01-inicio-sesion");
 
-  // 2. Elección de modo
+  // 2. Repositorios: lo primero que se ve al entrar
   await crearCuentaYEntrar(page, emailNuevo(), CONTRASENA);
-  await expect(page.getByRole("heading", { name: "¿Qué quieres analizar?" })).toBeVisible();
-  await guardar(page, "02-modos-de-analisis");
+  await expect(page.getByRole("button", { name: "Conectar GitHub" })).toBeVisible({ timeout: 30_000 });
+  await guardar(page, "02-repositorios");
 
-  // 3. Formulario de análisis de URL
-  await page.getByRole("button", { name: /Analizar URL/ }).click();
-  await expect(page.locator("#url")).toBeVisible();
-  await guardar(page, "03-analizar-url");
-
-  // 4. Resultado real
-  await page.locator("#url").fill(URL_OBJETIVO);
-  await page.getByRole("button", { name: "Analizar", exact: true }).click();
+  // 3. Resultado real
+  await page.goto(`/analyses/${await lanzarAnalisisDeUrl(page, URL_OBJETIVO)}`);
   await expect(page.getByRole("heading", { name: "Qué arreglar" })).toBeVisible({
     timeout: 180_000,
   });
@@ -73,7 +67,7 @@ test("captura el recorrido completo", async ({ page }) => {
   await page.waitForTimeout(300);
   await guardar(page, "04b-dimensiones");
 
-  // 5. Enlace público
+  // 4. Enlace público
   await page.getByRole("button", { name: "Compartir", exact: true }).click();
   const campo = page.getByLabel("Enlace público al informe");
   await expect(campo).toBeVisible({ timeout: 30_000 });
@@ -84,7 +78,7 @@ test("captura el recorrido completo", async ({ page }) => {
   await expect(page.getByText("Informe compartido")).toBeVisible({ timeout: 30_000 });
   await guardar(page, "06-informe-publico");
 
-  // 6. Seguimiento, vacio: es lo primero que ve alguien que empieza
+  // 5. Seguimiento, vacio: es lo primero que ve alguien que empieza
   await page.goto("/monitors");
   await expect(page.getByText(/Todavía no vigilas/)).toBeVisible({ timeout: 60_000 });
   await guardar(page, "07-seguimiento-vacio");

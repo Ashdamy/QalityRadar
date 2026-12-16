@@ -32,6 +32,8 @@ Escáner de calidad de software basado en **ISO/IEC 25010:2023**. Analiza el có
 | **URL** | Una aplicación ya desplegada, sin acceso al código | 5 |
 | **Combinado** | Ambos, y explica **por qué no puntúan igual** | 10 |
 
+> **La aplicación se centra en los repositorios.** Los modos URL y combinado siguen en el código y en la API, y sus informes ya hechos se pueden abrir, pero la interfaz no los ofrece por ahora.
+
 Entre los dos modos se cubren **8 de las 9** características de la norma. La que falta, **protección** (*safety*), queda fuera a propósito: exige evaluación humana del riesgo real del sistema y no se puede inferir leyendo código o HTML.
 
 El modo combinado es el que más información da. Cuando el código y la producción cuentan historias distintas, esa diferencia es accionable:
@@ -69,15 +71,13 @@ Con email y contraseña, o conectando tu cuenta de GitHub.
 
 ![Pantalla de inicio de sesión](docs/screenshots/01-inicio-sesion.png)
 
-### 2. Elegir qué analizar
+### 2. Elegir un repositorio
 
-![Los tres modos de análisis](docs/screenshots/02-modos-de-analisis.png)
+Al entrar se ve directamente la lista de tus repositorios públicos. Si entraste con correo, ahí mismo se conecta GitHub.
 
 ### 3. Lanzar el análisis
 
-Para una aplicación desplegada basta con la dirección pública. No hace falta acceso al código.
-
-![Formulario de análisis de URL](docs/screenshots/03-analizar-url.png)
+Elige uno y pulsa **Analizar seleccionado**. El menú de arriba lleva a tus análisis y al seguimiento.
 
 ### 4. Leer el resultado
 
@@ -206,7 +206,7 @@ Navegador ──▶ Next.js ──▶ FastAPI ──▶ PostgreSQL
 
 **Backend:** Python 3.11, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL 16, Celery, Redis
 **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4
-**Análisis:** Gitleaks y Semgrep en sandbox, OSV.dev para vulnerabilidades de dependencias
+**Análisis:** Gitleaks en sandbox, OSV.dev para vulnerabilidades de dependencias
 **Informes:** ReportLab · **Resúmenes:** Hugging Face (con plantilla de respaldo)
 
 ### Seguridad

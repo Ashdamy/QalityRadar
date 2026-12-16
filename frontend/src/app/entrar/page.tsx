@@ -48,7 +48,7 @@ export default function Home() {
 
   useEffect(() => {
     if (haySesion()) {
-      router.replace("/analyze");
+      router.replace("/repositories");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -79,7 +79,7 @@ export default function Home() {
       // La sesion la deja el servidor en cookies httpOnly; aqui no hay nada
       // que guardar.
       await login(email, password);
-      router.push("/analyze");
+      router.push("/repositories");
     } catch (err) {
       setError(genericErrorMessage(err));
       setPending(false);
@@ -107,10 +107,13 @@ export default function Home() {
           aria-hidden="true"
         />
 
-        <div className="relative flex items-center gap-[10px]">
+        <Link
+          href="/"
+          className="relative flex items-center gap-[10px] self-start rounded-[4px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
           <RadarMark size={22} />
           <span className="text-[15px] font-semibold tracking-[0.01em]">QalitiRadar</span>
-        </div>
+        </Link>
 
         <div className="relative flex flex-1 items-center justify-center py-16">
           <svg width="320" height="320" viewBox="0 0 320 320" className="max-w-full overflow-visible">

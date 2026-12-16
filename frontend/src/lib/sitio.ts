@@ -6,4 +6,4 @@
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
 export const SITE_DESCRIPTION =
-  "Mide la calidad de tu software con ISO/IEC 25010. Conecta un repositorio de GitHub o la URL de tu aplicación y recibe una nota de 0 a 100, los problemas que la bajan y un plan de mejora. Gratis.";
+  "Mide la calidad de tu software con ISO/IEC 25010. Conecta un repositorio de GitHub y recibe una nota de 0 a 100, los problemas que la bajan y un plan de mejora. Gratis.";

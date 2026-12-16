@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
+import Link from "next/link";
 import { ApiError, getSharedReport, type Analysis } from "@/lib/api";
 import { RadarMark } from "@/components/RadarMark";
 import { Cargando } from "@/components/RadarCargando";
@@ -34,10 +35,13 @@ export default function SharedReportPage({
   return (
     <main className="flex min-h-screen w-full flex-col bg-bg text-text">
       <div className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-8">
-        <div className="flex items-center gap-[10px]">
+        <Link
+          href="/"
+          className="flex items-center gap-[10px] rounded-[4px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
           <RadarMark size={20} />
           <span className="text-[14.5px] font-semibold">QalitiRadar</span>
-        </div>
+        </Link>
         <span className="text-[13px] text-muted">Informe compartido</span>
       </div>
 
