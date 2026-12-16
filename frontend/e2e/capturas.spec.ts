@@ -1,30 +1,29 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { crearCuentaYEntrar, lanzarAnalisisDeUrl } from "./cuenta";
 
 /**
  * Genera las capturas del README recorriendo la aplicación de verdad.
  *
  * No son montajes: cada imagen sale de un navegador real contra el backend
  * real, así que si una pantalla se rompe, la captura lo enseña. Se ejecuta a
- * mano cuando la interfaz cambia:
+ * mano cuando la interfaz cambia.
  *
- *     npx playwright test e2e/capturas.spec.ts
+ * Todo menos la entrada necesita una cuenta con GitHub conectado, y ese paso
+ * no se automatiza. Se entra una vez a mano y se guarda la sesión **fuera del
+ * repositorio**, porque el archivo permite entrar en la cuenta:
  *
- * La cuenta se crea al vuelo y solo se usa aquí, para que en las imágenes no
- * aparezca ningún dato personal.
+ *     npx playwright open --save-storage=RUTA/sesion.json http://localhost:3000/entrar
+ *     E2E_SESION=RUTA/sesion.json E2E_REPOSITORIO=dueno/nombre \
+ *       npx playwright test capturas
+ *
+ * En las imágenes salen los repositorios públicos de esa cuenta. Para la de
+ * seguimiento hace falta tener alguno vigilado.
  */
 
 const DESTINO = resolve(process.cwd(), "..", "docs", "screenshots");
-const CONTRASENA = "capturas-de-prueba-123";
-const URL_OBJETIVO = "https://example.com";
-
-let secuencia = 0;
-function emailNuevo(): string {
-  secuencia += 1;
-  return `capturas-${Date.now()}-${secuencia}@example.com`;
-}
+const SESION = process.env.E2E_SESION;
+const REPOSITORIO = process.env.E2E_REPOSITORIO;
 
 async function guardar(page: Page, nombre: string) {
   mkdirSync(DESTINO, { recursive: true });
@@ -36,81 +35,58 @@ async function guardar(page: Page, nombre: string) {
         "nextjs-portal, [data-nextjs-dev-tools-button], #next-logo { display: none !important; }",
     })
     .catch(() => {});
+  await page.waitForTimeout(600); // deja asentar la página antes de disparar
   await page.screenshot({ path: resolve(DESTINO, `${nombre}.png`), fullPage: false });
 }
 
-test.use({ viewport: { width: 1280, height: 860 } });
+// Al doble de resolución: el README las reduce y el texto tiene que leerse.
+test.use({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 });
 
-test("captura el recorrido completo", async ({ page }) => {
-  test.setTimeout(240_000);
-
-  // 1. Entrada
+test("captura la entrada", async ({ page }) => {
   await page.goto("/entrar");
   await expect(page.getByRole("button", { name: "Crear cuenta" }).first()).toBeVisible();
   await guardar(page, "01-inicio-sesion");
-
-  // 2. Repositorios: lo primero que se ve al entrar
-  await crearCuentaYEntrar(page, emailNuevo(), CONTRASENA);
-  await expect(page.getByRole("button", { name: "Conectar GitHub" })).toBeVisible({ timeout: 30_000 });
-  await guardar(page, "02-repositorios");
-
-  // 3. Resultado real
-  await page.goto(`/analyses/${await lanzarAnalisisDeUrl(page, URL_OBJETIVO)}`);
-  await expect(page.getByRole("heading", { name: "Qué arreglar" })).toBeVisible({
-    timeout: 180_000,
-  });
-  await page.waitForTimeout(600); // deja asentar la página antes de disparar
-  await guardar(page, "04-resultado-del-analisis");
-
-  // Segunda toma con una característica elegida: enseña de dónde sale su nota.
-  await page.getByRole("button", { name: /^Seguridad/ }).click();
-  await page.waitForTimeout(300);
-  await guardar(page, "04b-dimensiones");
-
-  // 4. Enlace público
-  await page.getByRole("button", { name: "Compartir", exact: true }).click();
-  const campo = page.getByLabel("Enlace público al informe");
-  await expect(campo).toBeVisible({ timeout: 30_000 });
-  await guardar(page, "05-compartir-informe");
-
-  const enlace = await campo.inputValue();
-  await page.goto(enlace);
-  await expect(page.getByText("Informe compartido")).toBeVisible({ timeout: 30_000 });
-  await guardar(page, "06-informe-publico");
-
-  // 5. Seguimiento, vacio: es lo primero que ve alguien que empieza
-  await page.goto("/monitors");
-  await expect(page.getByText(/Todavía no vigilas/)).toBeVisible({ timeout: 60_000 });
-  await guardar(page, "07-seguimiento-vacio");
 });
 
-/**
- * El seguimiento solo se entiende con algo dentro, y para eso hacen falta
- * repositorios traidos de GitHub. Se reutiliza la sesion local existente en
- * vez de inventar datos: la captura enseña el producto funcionando de verdad.
- *
- * Requiere los tokens en E2E_ACCESS_TOKEN / E2E_REFRESH_TOKEN; sin ellos la
- * prueba se salta sola.
- */
-test("captura el seguimiento con proyectos", async ({ page }) => {
-  const acceso = process.env.E2E_ACCESS_TOKEN;
-  test.skip(!acceso, "sin sesión con repositorios enganchados");
+test.describe("con GitHub conectado", () => {
+  test.skip(!SESION || !REPOSITORIO, "faltan E2E_SESION y E2E_REPOSITORIO");
+  test.use({ storageState: SESION });
 
-  await page.goto("/");
-  await page.evaluate(
-    ([token, refresco]) => {
-      window.localStorage.setItem("qalitiradar.token", token!);
-      if (refresco) window.localStorage.setItem("qalitiradar.refresh", refresco);
-    },
-    [acceso, process.env.E2E_REFRESH_TOKEN] as const,
-  );
+  test("captura el recorrido de un repositorio", async ({ page }) => {
+    // 1. La lista, que es lo primero que se ve al entrar
+    await page.goto("/repositories");
+    const repositorio = page.getByRole("button", { name: REPOSITORIO! });
+    await expect(repositorio).toBeVisible({ timeout: 30_000 });
+    await repositorio.click();
+    await guardar(page, "02-repositorios");
 
-  await page.goto("/monitors");
-  await expect(page.getByRole("heading", { name: "Seguimiento" })).toBeVisible({
-    timeout: 60_000,
+    // 2. El informe
+    await page.getByRole("button", { name: "Analizar seleccionado" }).click();
+    await expect(page.getByRole("heading", { name: "Qué arreglar" })).toBeVisible({
+      timeout: 150_000,
+    });
+    await guardar(page, "04-resultado-del-analisis");
+
+    // Con una característica elegida: enseña de dónde sale su nota.
+    await page.getByRole("button", { name: /^Seguridad/ }).click();
+    await guardar(page, "04b-dimensiones");
+    await page.getByRole("button", { name: /^Todo el informe/ }).click();
+
+    // 3. El enlace público
+    await page.getByRole("button", { name: "Compartir", exact: true }).click();
+    const campo = page.getByLabel("Enlace público al informe");
+    await expect(campo).toBeVisible({ timeout: 30_000 });
+    await guardar(page, "05-compartir-informe");
+
+    await page.goto(await campo.inputValue());
+    await expect(page.getByText("Informe compartido")).toBeVisible({ timeout: 30_000 });
+    await guardar(page, "06-informe-publico");
   });
-  // Sin esperar a la tarjeta, la captura sale con la pantalla a medio cargar.
-  await expect(page.getByText("Proyectos vigilados")).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(1200);
-  await guardar(page, "07-seguimiento");
+
+  test("captura el seguimiento", async ({ page }) => {
+    await page.goto("/monitors");
+    // Sin esperar a la tarjeta, la captura sale con la pantalla a medio cargar.
+    await expect(page.getByText("Proyectos vigilados")).toBeVisible({ timeout: 60_000 });
+    await guardar(page, "07-seguimiento");
+  });
 });
