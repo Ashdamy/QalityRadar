@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData
+from app.analyzers.repository.rutas import es_material_ficticio
 from app.utils.sandbox import WORKDIR_IN_CONTAINER, run_in_sandbox
 
 ANALYZER_IMAGE = "qaliti/analyzer:latest"
@@ -24,28 +25,6 @@ REPORT_PATH = "/tmp/gitleaks.json"
 # Se limita cuantos hallazgos distintos se reportan: un repositorio con cientos
 # de coincidencias no necesita cientos de tarjetas para entender el problema.
 MAX_REPORTED_SECRETS = 10
-
-# Rutas donde una credencial es casi siempre material de prueba, no un secreto
-# real: proyectos serios incluyen certificados y claves ficticias para probar
-# TLS o firmas. Marcarlas como criticas hunde la nota de un proyecto correcto
-# y erosiona la confianza en la herramienta, asi que se informan con gravedad
-# baja en vez de ignorarse: una credencial real ahi seguiria siendo visible.
-TEST_FIXTURE_MARKERS = (
-    "test/", "tests/", "__tests__/", "spec/", "specs/", "fixtures/", "fixture/",
-    "testdata/", "test-data/", "mocks/", "__mocks__/", "examples/", "example/",
-    "e2e/", "cypress/", "sample/", "samples/", "benchmark/", "benchmarks/",
-)
-
-# La documentacion es el otro sitio donde una credencial casi nunca es real:
-# los tutoriales ENSENAN a configurar claves, asi que las escriben. Flask
-# recibia cinco criticos por los ejemplos de SECRET_KEY de su propio manual, y
-# como un critico limita la nota a 40, ese era su resultado final. Medir eso
-# como una fuga es sencillamente falso.
-DOCUMENTATION_MARKERS = (
-    "docs/", "doc/", "documentation/", "website/", "site/", "guide/", "guides/",
-    "tutorial/", "tutorials/", "changelog", "readme", "contributing",
-)
-DOCUMENTATION_SUFFIXES = (".md", ".rst", ".txt", ".adoc", ".mdx", ".ipynb")
 
 
 class SecretsScanAnalyzer:
@@ -88,8 +67,10 @@ class SecretsScanAnalyzer:
                 findings=[],
             )
 
-        reales = [l for l in leaks if not _is_test_fixture(_strip_container_prefix(l.get("File")))]
-        de_prueba = [l for l in leaks if _is_test_fixture(_strip_container_prefix(l.get("File")))]
+        # Lo de prueba se informa con gravedad baja en vez de ignorarse: si de
+        # verdad hubiera una credencial real ahi, sigue viendose.
+        reales = [l for l in leaks if not es_material_ficticio(_strip_container_prefix(l.get("File")))]
+        de_prueba = [l for l in leaks if es_material_ficticio(_strip_container_prefix(l.get("File")))]
 
         metrics = {
             "secret_scan_status": "ok",
@@ -160,26 +141,6 @@ class SecretsScanAnalyzer:
             )
 
         return AnalyzerResult(dimension="security", metrics=metrics, findings=findings)
-
-
-def _is_test_fixture(file_path: str | None) -> bool:
-    """Rutas donde una credencial es casi siempre ficticia: pruebas o manual.
-
-    En ambos casos el hallazgo se informa con gravedad baja en vez de
-    ignorarse: si de verdad hubiera una credencial real ahi, sigue viendose.
-    Lo que no puede es hundir la nota de un proyecto correcto.
-    """
-    if not file_path:
-        return False
-    ruta = file_path.replace("\\", "/").lower()
-
-    if any(marker in ruta or ruta.startswith(marker) for marker in TEST_FIXTURE_MARKERS):
-        return True
-
-    if ruta.endswith(DOCUMENTATION_SUFFIXES):
-        return True
-
-    return any(marker in ruta for marker in DOCUMENTATION_MARKERS)
 
 
 def _strip_container_prefix(file_path: str | None) -> str | None:
