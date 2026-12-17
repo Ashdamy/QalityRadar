@@ -58,7 +58,7 @@ def run_url_analysis(analysis_id: str) -> None:
             return
         app_row = db.get(DeployedApp, analysis.app_id) if analysis.app_id else None
         if app_row is None:
-            _mark_failed(db, analysis, "la aplicacion ya no existe")
+            _mark_failed(db, analysis, "la aplicación ya no existe")
             return
 
         analysis.status = "running"
@@ -72,14 +72,14 @@ def run_url_analysis(analysis_id: str) -> None:
             _mark_failed(db, analysis, str(exc))
             return
         except httpx.RequestError:
-            _mark_failed(db, analysis, "no se pudo conectar con la direccion indicada")
+            _mark_failed(db, analysis, "no se pudo conectar con la dirección indicada")
             return
 
         if fetched.status_code >= 400:
             _mark_failed(
                 db,
                 analysis,
-                f"la direccion respondio con el codigo {fetched.status_code}",
+                f"la dirección respondió con el código {fetched.status_code}",
             )
             return
 
@@ -94,7 +94,7 @@ def run_url_analysis(analysis_id: str) -> None:
                 continue
 
         if not results:
-            _mark_failed(db, analysis, "no se pudo analizar la direccion")
+            _mark_failed(db, analysis, "no se pudo analizar la dirección")
             return
 
         analysis.status = "scoring"

@@ -13,7 +13,11 @@ from app.main import app
 from app.models.analysis import Analysis, Dimension, Finding
 from app.models.repository import Repository
 from app.models.user import User
-from app.services.comparison_service import compare_analyses, find_previous_analysis
+from app.services.comparison_service import (
+    _diff_findings,
+    compare_analyses,
+    find_previous_analysis,
+)
 from app.services.summary_service import build_summary
 
 client = TestClient(app)
@@ -330,3 +334,22 @@ def test_an_http_error_from_the_model_falls_back_to_the_template(monkeypatch):
     )
     assert origen == "plantilla"
     assert texto.strip()
+
+
+def test_a_title_that_gained_accents_is_the_same_finding(repo_con_dos_analisis):
+    _, _, viejo_id, nuevo_id = repo_con_dos_analisis
+    db = SessionLocal()
+    try:
+        db.add(Finding(id=uuid.uuid4(), analysis_id=viejo_id, type="security", severity="critical",
+                       title="Hay credenciales escritas en el codigo en 2 archivos",
+                       description="d", file_path="app.py"))
+        db.add(Finding(id=uuid.uuid4(), analysis_id=nuevo_id, type="security", severity="critical",
+                       title="Hay credenciales escritas en el código en 2 archivos",
+                       description="d", file_path="app.py"))
+        db.commit()
+        resueltos, nuevos = _diff_findings(db, viejo_id, nuevo_id)
+    finally:
+        db.close()
+
+    assert [f.title for f in resueltos] == ["El proyecto no tiene tests"]
+    assert [f.title for f in nuevos] == ["Dependencia vulnerable: foo 1.0.0"]

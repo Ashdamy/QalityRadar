@@ -81,21 +81,21 @@ def _from_template(
     elif delta < 0:
         apertura = f"El proyecto ha retrocedido {abs(delta):g} puntos{periodo}, de {previous_score:g} a {current_score:g}."
     else:
-        apertura = f"La puntuacion se mantiene en {current_score:g}{periodo}."
+        apertura = f"La puntuación se mantiene en {current_score:g}{periodo}."
 
     partes = [apertura]
 
     if improvements:
-        partes.append("Lo que mejoro: " + "; ".join(_sin_punto(m) for m in improvements[:3]) + ".")
+        partes.append("Lo que mejoró: " + "; ".join(_sin_punto(m) for m in improvements[:3]) + ".")
     if regressions:
-        partes.append("Lo que empeoro: " + "; ".join(_sin_punto(r) for r in regressions[:3]) + ".")
+        partes.append("Lo que empeoró: " + "; ".join(_sin_punto(r) for r in regressions[:3]) + ".")
 
     if regressions:
-        partes.append(f"Prioridad para el proximo sprint: corregir {_sin_punto(regressions[0]).lower()}.")
+        partes.append(f"Prioridad para el próximo sprint: corregir {_sin_punto(regressions[0]).lower()}.")
     elif improvements:
         partes.append("No hay regresiones: conviene sostener el ritmo actual.")
     else:
-        partes.append("No se detectaron cambios relevantes entre ambos analisis.")
+        partes.append("No se detectaron cambios relevantes entre ambos análisis.")
 
     return " ".join(partes)
 
@@ -120,9 +120,9 @@ def _try_model(
 
     prompt = (
         f"Proyecto: {repository_name}\n"
-        f"Puntuacion anterior: {previous_score:g}/100\n"
-        f"Puntuacion actual: {current_score:g}/100\n"
-        f"Periodo entre analisis: {periodo}\n\n"
+        f"Puntuación anterior: {previous_score:g}/100\n"
+        f"Puntuación actual: {current_score:g}/100\n"
+        f"Periodo entre análisis: {periodo}\n\n"
         f"Aspectos que mejoraron:\n{mejoras}\n\n"
         f"Aspectos que empeoraron (todos son defectos):\n{regresiones}\n\n"
         "Redacta el resumen ejecutivo."
@@ -138,15 +138,15 @@ def _try_model(
                     {
                         "role": "system",
                         "content": (
-                            "Eres un consultor tecnico. Escribes en espanol un resumen ejecutivo "
-                            "de maximo cinco frases sobre la evolucion de la calidad de un "
-                            "proyecto de software. Incluyes: el cambio neto, lo mas relevante que "
-                            "mejoro, lo que empeoro, y una unica recomendacion prioritaria para el "
-                            "proximo sprint. Tono profesional pero accesible. "
-                            "Los hallazgos y las regresiones que se te facilitan son SIEMPRE defectos: cada uno describe algo que falta o esta mal. Nunca los presentes como aspectos positivos, virtudes ni puntos fuertes. "
-                            "No inventas ningun "
-                            "dato que no aparezca en la informacion facilitada. Respondes solo con "
-                            "el resumen, sin encabezados ni vinetas."
+                            "Eres un consultor técnico. Escribes en español un resumen ejecutivo "
+                            "de máximo cinco frases sobre la evolución de la calidad de un "
+                            "proyecto de software. Incluyes: el cambio neto, lo más relevante que "
+                            "mejoró, lo que empeoró, y una única recomendación prioritaria para el "
+                            "próximo sprint. Tono profesional pero accesible. "
+                            "Los hallazgos y las regresiones que se te facilitan son SIEMPRE defectos: cada uno describe algo que falta o está mal. Nunca los presentes como aspectos positivos, virtudes ni puntos fuertes. "
+                            "No inventas ningún "
+                            "dato que no aparezca en la información facilitada. Respondes solo con "
+                            "el resumen, sin encabezados ni viñetas."
                         ),
                     },
                     {"role": "user", "content": prompt},
@@ -228,9 +228,9 @@ def _analysis_template(
     dimensions: list[tuple[str, float]],
     findings: list[tuple[str, str]],
 ) -> str:
-    sujeto = "La aplicacion" if is_url else "El proyecto"
+    sujeto = "La aplicación" if is_url else "El proyecto"
     if overall_score >= 80:
-        valoracion = "esta en buen estado"
+        valoracion = "está en buen estado"
     elif overall_score >= 50:
         valoracion = "tiene margen de mejora"
     else:
@@ -243,14 +243,14 @@ def _analysis_template(
         peor, peor_nota = ordenadas[0]
         mejor, mejor_nota = ordenadas[-1]
         partes.append(
-            f"Lo mas solido es la {DIMENSION_LABELS.get(mejor, mejor)} ({mejor_nota:g}/100); "
-            f"lo mas debil, la {DIMENSION_LABELS.get(peor, peor)} ({peor_nota:g}/100)."
+            f"Lo más sólido es la {DIMENSION_LABELS.get(mejor, mejor)} ({mejor_nota:g}/100); "
+            f"lo más débil, la {DIMENSION_LABELS.get(peor, peor)} ({peor_nota:g}/100)."
         )
 
     graves = [t for s, t in findings if s in ("critical", "high")]
     if graves:
         partes.append(
-            f"Hay {len(graves)} hallazgo(s) de gravedad alta o critica. "
+            f"Hay {len(graves)} hallazgo(s) de gravedad alta o crítica. "
             f"El primero a resolver: {graves[0].rstrip('.')}."
         )
     elif findings:
@@ -258,7 +258,7 @@ def _analysis_template(
             f"No hay hallazgos graves; los {len(findings)} detectados son de gravedad media o menor."
         )
     else:
-        partes.append("No se detecto ningun problema en las dimensiones analizadas.")
+        partes.append("No se detectó ningún problema en las dimensiones analizadas.")
 
     return " ".join(partes)
 
@@ -280,11 +280,11 @@ def _try_analysis_model(
         f"- [{SEVERITY_LABELS.get(s, s)}] {t}" for s, t in findings[:10]
     ) or "- ninguno"
 
-    tipo = "una aplicacion web desplegada" if is_url else "un repositorio de codigo"
+    tipo = "una aplicación web desplegada" if is_url else "un repositorio de código"
     prompt = (
         f"Objetivo analizado: {target_name} ({tipo})\n"
-        f"Puntuacion global: {overall_score:g}/100\n\n"
-        f"Puntuacion por dimension:\n{lineas_dim}\n\n"
+        f"Puntuación global: {overall_score:g}/100\n\n"
+        f"Puntuación por dimensión:\n{lineas_dim}\n\n"
         f"Problemas detectados (todos son defectos):\n{lineas_hall}\n\n"
         "Redacta el resumen ejecutivo."
     )
@@ -299,15 +299,15 @@ def _try_analysis_model(
                     {
                         "role": "system",
                         "content": (
-                            "Eres un consultor tecnico. Escribes en espanol un resumen ejecutivo "
-                            "de maximo cuatro frases sobre la calidad de un software analizado. "
-                            "Explicas que significa la puntuacion, senalas la dimension mas fuerte "
-                            "y la mas debil, y terminas con la accion mas prioritaria. Tono "
+                            "Eres un consultor técnico. Escribes en español un resumen ejecutivo "
+                            "de máximo cuatro frases sobre la calidad de un software analizado. "
+                            "Explicas que significa la puntuación, señalas la dimensión más fuerte "
+                            "y la más débil, y terminas con la acción más prioritaria. Tono "
                             "profesional pero accesible. "
-                            "Los hallazgos y las regresiones que se te facilitan son SIEMPRE defectos: cada uno describe algo que falta o esta mal. Nunca los presentes como aspectos positivos, virtudes ni puntos fuertes. "
-                            "No inventas ningun dato que no aparezca "
-                            "en la informacion facilitada, y no afirmas que sea una certificacion. "
-                            "Respondes solo con el resumen, sin encabezados ni vinetas."
+                            "Los hallazgos y las regresiones que se te facilitan son SIEMPRE defectos: cada uno describe algo que falta o está mal. Nunca los presentes como aspectos positivos, virtudes ni puntos fuertes. "
+                            "No inventas ningún dato que no aparezca "
+                            "en la información facilitada, y no afirmas que sea una certificación. "
+                            "Respondes solo con el resumen, sin encabezados ni viñetas."
                         ),
                     },
                     {"role": "user", "content": prompt},
@@ -375,20 +375,20 @@ def _combined_template(
     plan: list[tuple[str, str]],
 ) -> str:
     partes = [
-        f"El proyecto obtiene una puntuacion consolidada de {consolidated_score:g}/100, "
-        f"con {repo_score:g} en el codigo y {url_score:g} en produccion."
+        f"El proyecto obtiene una puntuación consolidada de {consolidated_score:g}/100, "
+        f"con {repo_score:g} en el código y {url_score:g} en producción."
     ]
 
     if discrepancy_explanation:
         partes.append(discrepancy_explanation)
     else:
         partes.append(
-            "Ambas notas son coherentes entre si: lo que hay en el repositorio se corresponde "
+            "Ambas notas son coherentes entre sí: lo que hay en el repositorio se corresponde "
             "con lo que llega al usuario final."
         )
 
     if plan:
-        partes.append(f"La accion mas prioritaria es: {plan[0][1].rstrip('.')}.")
+        partes.append(f"La acción más prioritaria es: {plan[0][1].rstrip('.')}.")
 
     return " ".join(partes)
 
@@ -411,11 +411,11 @@ def _try_combined_model(
 
     prompt = (
         f"Repositorio: {repository_name}\n"
-        f"Aplicacion desplegada: {url}\n\n"
-        f"Puntuacion del codigo: {repo_score:g}/100\n"
-        f"Puntuacion en produccion: {url_score:g}/100\n"
-        f"Puntuacion consolidada: {consolidated_score:g}/100\n\n"
-        f"Analisis de la brecha:\n{brecha}\n\n"
+        f"Aplicación desplegada: {url}\n\n"
+        f"Puntuación del código: {repo_score:g}/100\n"
+        f"Puntuación en producción: {url_score:g}/100\n"
+        f"Puntuación consolidada: {consolidated_score:g}/100\n\n"
+        f"Análisis de la brecha:\n{brecha}\n\n"
         f"Plan de mejora priorizado (cada punto es un defecto a corregir):\n{lineas_plan}\n\n"
         "Redacta el resumen ejecutivo."
     )
@@ -430,14 +430,14 @@ def _try_combined_model(
                     {
                         "role": "system",
                         "content": (
-                            "Eres un consultor tecnico. Escribes en espanol un resumen ejecutivo "
-                            "de maximo cinco frases comparando la calidad del codigo de un "
-                            "proyecto con la de su aplicacion ya desplegada. Explicas que "
-                            "significa la diferencia entre ambas notas y a que se debe, y "
-                            "terminas con la accion mas prioritaria. Tono profesional pero "
+                            "Eres un consultor técnico. Escribes en español un resumen ejecutivo "
+                            "de máximo cinco frases comparando la calidad del código de un "
+                            "proyecto con la de su aplicación ya desplegada. Explicas que "
+                            "significa la diferencia entre ambas notas y a qué se debe, y "
+                            "terminas con la acción más prioritaria. Tono profesional pero "
                             "accesible. "
-                            "Los hallazgos y las regresiones que se te facilitan son SIEMPRE defectos: cada uno describe algo que falta o esta mal. Nunca los presentes como aspectos positivos, virtudes ni puntos fuertes. "
-                            "No inventas ningun dato que no aparezca en la informacion "
+                            "Los hallazgos y las regresiones que se te facilitan son SIEMPRE defectos: cada uno describe algo que falta o está mal. Nunca los presentes como aspectos positivos, virtudes ni puntos fuertes. "
+                            "No inventas ningún dato que no aparezca en la información "
                             "facilitada. Respondes solo con el resumen, sin encabezados ni "
                             "vinetas."
                         ),

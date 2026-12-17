@@ -28,6 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.analysis import Analysis, Dimension, Finding
+from app.utils.texto import sin_tildes
 
 # Umbral del spec. Por debajo, la variacion es ruido entre commits.
 SCORE_DROP_THRESHOLD = 10.0
@@ -91,7 +92,7 @@ def _aviso_de_punto_de_partida(analysis: Analysis) -> list[dict]:
             "severity": "info",
             "title": f"Vigilancia activa: partes de {float(analysis.overall_score):.0f}",
             "body": (
-                "Este es el punto de partida. A partir de ahora se analizara solo cada "
+                "Este es el punto de partida. A partir de ahora se analizará solo cada "
                 "vez que subas cambios, y te contaremos como evoluciona."
             ),
         }
@@ -134,7 +135,7 @@ def _avisar_del_analisis_automatico(
                 + (
                     "Lo que has tocado ha mejorado la calidad del proyecto."
                     if subio
-                    else "Merece la pena mirar que ha cambiado."
+                    else "Merece la pena mirar qué ha cambiado."
                 )
             ),
         }
@@ -169,14 +170,20 @@ def _avisar_por_caida_de_nota(actual: Analysis, anterior: Analysis, avisos: list
         {
             "kind": "score_drop",
             "severity": "high",
-            "title": f"La puntuacion ha bajado {caida:.0f} puntos",
+            "title": f"La puntuación ha bajado {caida:.0f} puntos",
             "body": (
                 f"Has pasado de {float(anterior.overall_score):.0f} a "
-                f"{float(actual.overall_score):.0f}. Revisa que ha cambiado desde el "
-                "analisis anterior."
+                f"{float(actual.overall_score):.0f}. Revisa qué ha cambiado desde el "
+                "análisis anterior."
             ),
         }
     )
+
+
+def _nuevos(actuales: set[str], anteriores: set[str]) -> set[str]:
+    # Sin tildes: un titulo que gano tildes no es un problema nuevo.
+    vistos = {sin_tildes(t) for t in anteriores}
+    return {t for t in actuales if sin_tildes(t) not in vistos}
 
 
 def _titulos(db: Session, analysis_id: uuid.UUID, severidades: set[str]) -> set[str]:
@@ -195,16 +202,16 @@ def _avisar_por_hallazgos_nuevos(
     # Se comparan por titulo y no por cantidad: que el total no suba no
     # significa que no haya aparecido un problema nuevo, porque puede haberse
     # arreglado otro a la vez.
-    criticos_nuevos = _titulos(db, actual.id, {"critical"}) - _titulos(
-        db, anterior.id, {"critical"}
+    criticos_nuevos = _nuevos(
+        _titulos(db, actual.id, {"critical"}), _titulos(db, anterior.id, {"critical"})
     )
     if criticos_nuevos:
         avisos.append(
             {
                 "kind": "new_critical",
                 "severity": "critical",
-                "title": f"{len(criticos_nuevos)} riesgo(s) critico(s) nuevo(s)",
-                "body": "Ha aparecido desde el analisis anterior: "
+                "title": f"{len(criticos_nuevos)} riesgo(s) crítico(s) nuevo(s)",
+                "body": "Ha aparecido desde el análisis anterior: "
                 + "; ".join(sorted(criticos_nuevos)[:3]),
             }
         )
@@ -227,7 +234,7 @@ def _avisar_por_hallazgos_nuevos(
         )
         if tipo in ("security", "secret", "dependency") and severidad in ("critical", "high")
     }
-    nuevas = seguridad_actual - seguridad_anterior
+    nuevas = _nuevos(seguridad_actual, seguridad_anterior)
     # Si ya se avisó por critico, no se repite el mismo problema con otra
     # etiqueta.
     if nuevas and not criticos_nuevos:
@@ -236,7 +243,7 @@ def _avisar_por_hallazgos_nuevos(
                 "kind": "new_vulnerability",
                 "severity": "high",
                 "title": f"{len(nuevas)} problema(s) de seguridad nuevo(s)",
-                "body": "Se ha introducido desde el analisis anterior: "
+                "body": "Se ha introducido desde el análisis anterior: "
                 + "; ".join(sorted(nuevas)[:3]),
             }
         )
@@ -270,10 +277,10 @@ def _avisar_por_caida_de_cobertura(
         {
             "kind": "coverage_drop",
             "severity": "medium",
-            "title": "La proporcion de pruebas ha caido",
+            "title": "La proporción de pruebas ha caído",
             "body": (
-                f"Ha pasado de {antes:.0f}% a {ahora:.0f}% respecto al codigo fuente. "
-                "Suele indicar codigo nuevo sin pruebas."
+                f"Ha pasado de {antes:.0f}% a {ahora:.0f}% respecto al código fuente. "
+                "Suele indicar código nuevo sin pruebas."
             ),
         }
     )

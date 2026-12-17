@@ -88,7 +88,7 @@ class CompletenessAnalyzer:
                         "queda bastante funcionalidad declaradamente sin terminar."
                     ),
                     file_path=files_with_pending[0] if files_with_pending else None,
-                    recommendation="Convierte las marcas en incidencias rastreables o resuelvelas.",
+                    recommendation="Convierte las marcas en incidencias rastreables o resuélvelas.",
                 )
             )
         if stub_count:
@@ -99,9 +99,9 @@ class CompletenessAnalyzer:
                     title=f"Hay {stub_count} funciones sin implementar",
                     description=(
                         "Se encontraron funciones que lanzan un error de 'no implementado'. Quien "
-                        "use el proyecto se topara con fallos en funcionalidad que parece existir."
+                        "use el proyecto se topará con fallos en funcionalidad que parece existir."
                     ),
-                    recommendation="Implementalas o retiralas de la interfaz publica.",
+                    recommendation="Impleméntalas o retíralas de la interfaz pública.",
                 )
             )
 

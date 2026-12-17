@@ -195,7 +195,7 @@ def test_el_fallo_de_una_libreria_no_se_le_ensena_a_nadie():
 
     assert "10.0.0.5" not in mensaje
     assert "qalitiradar" not in mensaje
-    assert mensaje == "el analisis fallo por un error inesperado"
+    assert mensaje == "el análisis falló por un error inesperado"
 
 
 def test_un_error_propio_si_explica_lo_que_paso():

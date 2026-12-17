@@ -33,7 +33,7 @@ def _analisis_propio(analysis_id: uuid.UUID, current_user: User, db: Session) ->
     # cuentas ajenas.
     if analysis is None or analysis.user_id != current_user.id:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="analisis no encontrado"
+            status_code=status.HTTP_404_NOT_FOUND, detail="análisis no encontrado"
         )
     return analysis
 
@@ -54,7 +54,7 @@ def share_analysis(
     if analysis.status != "completed":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="solo se pueden compartir analisis terminados",
+            detail="solo se pueden compartir análisis terminados",
         )
 
     enlace = create_share_link(db, analysis, payload.expiry_days if payload else None)

@@ -308,7 +308,7 @@ def test_lo_que_trae_otra_dependencia_tambien_se_revisa(tmp_path, monkeypatch):
 def test_revisar_solo_unas_pocas_no_vale_como_todo_bien(tmp_path, monkeypatch):
     declaradas = {"ws": "8.1.0", "a": "^1.0.0", "b": "^1.0.0"}
     r = _analizar(_crear(tmp_path, {"package.json": {"dependencies": declaradas}}), monkeypatch, {})
-    assert r.metrics["vulnerability_scan_status"] == "solo se conoce la version de 1 de 3"
+    assert r.metrics["vulnerability_scan_status"] == "solo se conoce la versión de 1 de 3"
 
 
 def test_con_bloqueo_no_se_pide_fijar_versiones(tmp_path, monkeypatch):

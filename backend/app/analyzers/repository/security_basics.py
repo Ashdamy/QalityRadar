@@ -219,13 +219,13 @@ class SecurityBasicsAnalyzer:
                     severity="critical",
                     title=f"Hay archivos de credenciales versionados: {', '.join(committed_secret_files)}",
                     description=(
-                        "Estos archivos suelen contener claves y contrasenas reales. Al estar en el "
+                        "Estos archivos suelen contener claves y contraseñas reales. Al estar en el "
                         "repositorio quedan en el historial de git para siempre, aunque se borren "
-                        "despues, y son visibles para cualquiera con acceso al codigo."
+                        "después, y son visibles para cualquiera con acceso al código."
                     ),
                     file_path=committed_secret_files[0],
                     recommendation=(
-                        "Retiralos del repositorio, anadelos a .gitignore y rota inmediatamente "
+                        "Retíralos del repositorio, añádelos a .gitignore y rota inmediatamente "
                         "todas las credenciales que contuvieran."
                     ),
                 )
@@ -235,14 +235,14 @@ class SecurityBasicsAnalyzer:
                 FindingData(
                     type="security",
                     severity="critical",
-                    title=f"Hay credenciales escritas en el codigo en {len(hardcoded)} archivos",
+                    title=f"Hay credenciales escritas en el código en {len(hardcoded)} archivos",
                     description=(
-                        "Se encontraron claves o contrasenas asignadas literalmente en el codigo "
+                        "Se encontraron claves o contraseñas asignadas literalmente en el código "
                         "fuente. Quedan en el historial de git y se filtran con cada copia del "
                         "repositorio."
                     ),
                     file_path=hardcoded[0],
-                    recommendation="Muevelas a variables de entorno y rota las que estuvieran expuestas.",
+                    recommendation="Muévelas a variables de entorno y rota las que estuvieran expuestas.",
                 )
             )
         if not gitignore_covers_env:
@@ -252,7 +252,7 @@ class SecurityBasicsAnalyzer:
                     severity="medium",
                     title="El .gitignore no protege los archivos .env",
                     description=(
-                        "Sin una regla para .env, es cuestion de tiempo que alguien suba por "
+                        "Sin una regla para .env, es cuestión de tiempo que alguien suba por "
                         "accidente un archivo con credenciales reales."
                     ),
                     recommendation="Agrega `.env` al .gitignore.",
@@ -263,13 +263,13 @@ class SecurityBasicsAnalyzer:
                 FindingData(
                     type="security",
                     severity="high",
-                    title=f"Se ejecuta codigo dinamico en {len(dangerous_exec)} archivos",
+                    title=f"Se ejecuta código dinámico en {len(dangerous_exec)} archivos",
                     description=(
                         "Se usan construcciones como eval o exec. Si alguna recibe datos que vengan "
-                        "del usuario, un atacante puede ejecutar codigo arbitrario en el servidor."
+                        "del usuario, un atacante puede ejecutar código arbitrario en el servidor."
                     ),
                     file_path=dangerous_exec[0],
-                    recommendation="Sustituyelas por alternativas que no evaluen texto como codigo.",
+                    recommendation="Sustitúyelas por alternativas que no evalúen texto como código.",
                 )
             )
         if sql_concat:
@@ -277,10 +277,10 @@ class SecurityBasicsAnalyzer:
                 FindingData(
                     type="security",
                     severity="high",
-                    title=f"Posible SQL construido por concatenacion en {len(sql_concat)} archivos",
+                    title=f"Posible SQL construido por concatenación en {len(sql_concat)} archivos",
                     description=(
-                        "Se detectaron consultas SQL formadas uniendo texto con variables, el patron "
-                        "clasico de la inyeccion SQL."
+                        "Se detectaron consultas SQL formadas uniendo texto con variables, el patrón "
+                        "clásico de la inyección SQL."
                     ),
                     file_path=sql_concat[0],
                     recommendation="Usa consultas parametrizadas en lugar de concatenar valores.",

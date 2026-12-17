@@ -74,7 +74,7 @@ def create_monitor(
     if count_active(db, user_id) >= MAX_MONITORS_PER_USER:
         raise MonitorLimitReached(
             f"Solo puedes vigilar {MAX_MONITORS_PER_USER} proyectos a la vez. "
-            "Deja de vigilar alguno para anadir otro."
+            "Deja de vigilar alguno para añadir otro."
         )
 
     intervalo = interval_minutes if interval_minutes in ALLOWED_INTERVALS else DEFAULT_INTERVAL
@@ -212,7 +212,7 @@ def _comprobar_repositorio(db: Session, monitor: Monitor) -> str | None:
 
     primera_vez = monitor.last_commit_sha is None
     monitor.last_commit_sha = sha
-    return "analisis inicial" if primera_vez else f"commit nuevo {sha[:8]}"
+    return "análisis inicial" if primera_vez else f"commit nuevo {sha[:8]}"
 
 
 def _comprobar_direccion(db: Session, monitor: Monitor) -> str | None:
@@ -228,13 +228,13 @@ def _comprobar_direccion(db: Session, monitor: Monitor) -> str | None:
         # El servidor no da ETag ni Last-Modified. Sin senal de cambio, la
         # unica opcion honesta es analizar por intervalo.
         monitor.last_fingerprint = None
-        return "analisis inicial" if primera_vez else "revision periodica"
+        return "análisis inicial" if primera_vez else "revisión periódica"
 
     if huella == monitor.last_fingerprint:
         return None
 
     monitor.last_fingerprint = huella
-    return "analisis inicial" if primera_vez else "la pagina ha cambiado"
+    return "análisis inicial" if primera_vez else "la página ha cambiado"
 
 
 def latest_analysis_for(db: Session, monitor: Monitor) -> Analysis | None:

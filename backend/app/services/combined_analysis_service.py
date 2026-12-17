@@ -43,7 +43,7 @@ def run_combined_analysis(analysis_id: str) -> None:
         repository = db.get(Repository, analysis.repository_id)
         app_row = db.get(DeployedApp, analysis.app_id)
         if repository is None or app_row is None:
-            _fallar(db, analysis, "falta el repositorio o la aplicacion a analizar")
+            _fallar(db, analysis, "falta el repositorio o la aplicación a analizar")
             return
 
         analysis.status = "running"
@@ -113,16 +113,16 @@ def run_combined_analysis(analysis_id: str) -> None:
                     type="structure",
                     severity="high",
                     title=(
-                        "No hay aplicacion desplegada en esa direccion"
+                        "No hay aplicación desplegada en esa dirección"
                         if correspondencia.kind == "no_deployment"
-                        else "El repositorio y la direccion podrian no ser el mismo proyecto"
+                        else "El repositorio y la dirección podrían no ser el mismo proyecto"
                     ),
                     description=correspondencia.warning
                     + " Motivos: "
                     + " ".join(correspondencia.reasons),
                     url=app_row.url,
                     recommendation=(
-                        "Comprueba que la direccion sea el despliegue de este repositorio. "
+                        "Comprueba que la dirección sea el despliegue de este repositorio. "
                         "Si lo es, ignora este aviso."
                     ),
                 )

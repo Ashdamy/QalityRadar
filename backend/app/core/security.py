@@ -140,7 +140,7 @@ def _payload(token: str, expected_type: str) -> dict:
     # como token de acceso.
     tipo = payload.get("type")
     if tipo != expected_type:
-        raise InvalidTokenType(f"se esperaba un token de tipo {expected_type}, llego {tipo}")
+        raise InvalidTokenType(f"se esperaba un token de tipo {expected_type}, llegó {tipo}")
     return payload
 
 

@@ -35,9 +35,9 @@ def validate_branch(branch: str) -> str:
     # El patron ya excluye la cadena vacia y cualquier cosa que empiece por
     # "-", que es como git interpreta un argumento en vez de una rama.
     if not _BRANCH_PATTERN.match(branch or ""):
-        raise ValueError(f"nombre de rama no valido: {branch!r}")
+        raise ValueError(f"nombre de rama no válido: {branch!r}")
     if ".." in branch:
-        raise ValueError(f"nombre de rama no valido: {branch!r}")
+        raise ValueError(f"nombre de rama no válido: {branch!r}")
     return branch
 
 

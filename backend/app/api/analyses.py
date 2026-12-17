@@ -64,7 +64,7 @@ def _analisis_propio(db: Session, analysis_id: uuid.UUID, user: User) -> Analysi
     # 404 tanto si no existe como si es de otro usuario: no se revela que
     # analisis existen en cuentas ajenas.
     if analysis is None or analysis.user_id != user.id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="analisis no encontrado")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="análisis no encontrado")
     return analysis
 
 
@@ -305,7 +305,7 @@ def download_report(
     if analysis.status != "completed":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="el analisis todavia no ha terminado",
+            detail="el análisis todavía no ha terminado",
         )
 
     repository = db.get(Repository, analysis.repository_id) if analysis.repository_id else None
@@ -410,7 +410,7 @@ def cancel_analysis(
     if analysis.status not in EN_MARCHA:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="este analisis ya termino",
+            detail="este análisis ya terminó",
         )
 
     analysis.status = "cancelled"
@@ -440,11 +440,11 @@ def retry_analysis(
     if analysis.status not in TERMINADOS_MAL:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="solo se reintentan los analisis que no terminaron bien",
+            detail="solo se reintentan los análisis que no terminaron bien",
         )
     if analysis.analysis_type not in _COLAS:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="este analisis no se puede reintentar"
+            status_code=status.HTTP_400_BAD_REQUEST, detail="este análisis no se puede reintentar"
         )
 
     gratis = analysis.retry_count < MAX_FREE_RETRIES

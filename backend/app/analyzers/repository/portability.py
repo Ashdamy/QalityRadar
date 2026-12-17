@@ -83,13 +83,13 @@ class PortabilityAnalyzer:
                 FindingData(
                     type="cicd",
                     severity="high",
-                    title=f"Hay {len(hardcoded_paths)} rutas absolutas escritas en el codigo",
+                    title=f"Hay {len(hardcoded_paths)} rutas absolutas escritas en el código",
                     description=(
-                        "El codigo contiene rutas del sistema de archivos de una maquina concreta. "
+                        "El código contiene rutas del sistema de archivos de una máquina concreta. "
                         "En cualquier otro equipo o servidor esas rutas no existen y el proyecto falla."
                     ),
                     file_path=hardcoded_paths[0],
-                    recommendation="Sustituyelas por rutas relativas o valores de configuracion.",
+                    recommendation="Sustitúyelas por rutas relativas o valores de configuración.",
                 )
             )
         if not has_lockfile and not sin_dependencias:
@@ -99,9 +99,9 @@ class PortabilityAnalyzer:
                     severity="medium",
                     title="No hay fichero de bloqueo de dependencias",
                     description=(
-                        "Sin lockfile, cada instalacion puede traer versiones distintas de las "
-                        "dependencias: el proyecto funciona en una maquina y falla en otra, y una "
-                        "version nueva con un fallo entra sin que nadie lo decida."
+                        "Sin lockfile, cada instalación puede traer versiones distintas de las "
+                        "dependencias: el proyecto funciona en una máquina y falla en otra, y una "
+                        "versión nueva con un fallo entra sin que nadie lo decida."
                     ),
                     recommendation="Genera y versiona el lockfile de tu gestor de paquetes.",
                 )
@@ -111,12 +111,12 @@ class PortabilityAnalyzer:
                 FindingData(
                     type="cicd",
                     severity="low",
-                    title="No hay definicion de contenedor",
+                    title="No hay definición de contenedor",
                     description=(
                         "Sin Dockerfile ni equivalente, poner el proyecto en marcha depende de "
-                        "reproducir a mano el entorno de quien lo escribio."
+                        "reproducir a mano el entorno de quien lo escribió."
                     ),
-                    recommendation="Anade un Dockerfile que deje el entorno reproducible.",
+                    recommendation="Añade un Dockerfile que deje el entorno reproducible.",
                 )
             )
 

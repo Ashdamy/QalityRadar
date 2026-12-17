@@ -102,8 +102,8 @@ class ErrorHandlingAnalyzer:
                     title=f"Hay {len(silent_catches)} bloques que descartan errores en silencio",
                     description=(
                         "Se capturan excepciones sin hacer nada con ellas. El fallo desaparece sin "
-                        "dejar rastro, el programa sigue con datos posiblemente invalidos y "
-                        "diagnosticar el problema despues se vuelve casi imposible."
+                        "dejar rastro, el programa sigue con datos posiblemente inválidos y "
+                        "diagnosticar el problema después se vuelve casi imposible."
                     ),
                     file_path=silent_catches[0],
                     recommendation="Registra el error o vuelve a lanzarlo; nunca lo descartes en silencio.",
@@ -114,13 +114,13 @@ class ErrorHandlingAnalyzer:
                 FindingData(
                     type="security",
                     severity="medium",
-                    title=f"Hay {len(bare_excepts)} capturas de excepcion sin tipo",
+                    title=f"Hay {len(bare_excepts)} capturas de excepción sin tipo",
                     description=(
-                        "Un `except:` sin tipo atrapa tambien interrupciones del sistema y errores "
-                        "de programacion, ocultando fallos que deberian detener el proceso."
+                        "Un `except:` sin tipo atrapa también interrupciones del sistema y errores "
+                        "de programación, ocultando fallos que deberían detener el proceso."
                     ),
                     file_path=bare_excepts[0],
-                    recommendation="Captura los tipos de excepcion concretos que sabes manejar.",
+                    recommendation="Captura los tipos de excepción concretos que sabes manejar.",
                 )
             )
         if code_files >= 5 and metrics["error_handling_ratio"] < 0.1:
@@ -128,13 +128,13 @@ class ErrorHandlingAnalyzer:
                 FindingData(
                     type="security",
                     severity="medium",
-                    title="Practicamente no hay manejo de errores",
+                    title="Prácticamente no hay manejo de errores",
                     description=(
                         f"Solo el {metrics['error_handling_ratio']:.0%} de los archivos contempla que "
-                        "algo pueda fallar. El codigo asume el camino feliz y cualquier imprevisto "
-                        "termina en una caida."
+                        "algo pueda fallar. El código asume el camino feliz y cualquier imprevisto "
+                        "termina en una caída."
                     ),
-                    recommendation="Maneja los fallos en los limites del sistema: red, disco y entrada del usuario.",
+                    recommendation="Maneja los fallos en los límites del sistema: red, disco y entrada del usuario.",
                 )
             )
         if code_files >= 5 and files_with_logging == 0:
@@ -144,8 +144,8 @@ class ErrorHandlingAnalyzer:
                     severity="medium",
                     title="El proyecto no registra nada",
                     description=(
-                        "No se encontro ninguna llamada a un sistema de logging. Sin registros, "
-                        "diagnosticar un fallo en produccion depende de reproducirlo a ciegas."
+                        "No se encontró ninguna llamada a un sistema de logging. Sin registros, "
+                        "diagnosticar un fallo en producción depende de reproducirlo a ciegas."
                     ),
                     recommendation="Incorpora logging estructurado en las operaciones importantes.",
                 )

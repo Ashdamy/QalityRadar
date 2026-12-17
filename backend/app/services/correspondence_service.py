@@ -83,8 +83,8 @@ def check_correspondence(
     es_placeholder = any(m in html[:20000].lower() for m in PLACEHOLDER_MARKERS)
     if es_placeholder:
         razones.append(
-            "La direccion devuelve una pagina por defecto de la plataforma, no una "
-            "aplicacion desplegada."
+            "La dirección devuelve una página por defecto de la plataforma, no una "
+            "aplicación desplegada."
         )
 
     # -- Senal debil 1: el nombre del repositorio aparece en el dominio -------
@@ -119,17 +119,17 @@ def check_correspondence(
         # Aqui no hay duda que matizar: no hay aplicacion que analizar, asi que
         # todo lo que mida el lado de produccion es ruido.
         aviso = (
-            "En esa direccion no hay ninguna aplicacion desplegada: la plataforma "
-            "devuelve su pagina de error. Las metricas de produccion de este analisis "
-            "no describen tu proyecto. Comprueba la direccion o vuelve a desplegar "
+            "En esa dirección no hay ninguna aplicación desplegada: la plataforma "
+            "devuelve su página de error. Las métricas de producción de este análisis "
+            "no describen tu proyecto. Comprueba la dirección o vuelve a desplegar "
             "antes de interpretar los resultados."
         )
     elif debiles:
         tipo = "possible_mismatch"
         aviso = (
-            "El repositorio y la direccion podrian no corresponder al mismo proyecto. "
-            "La comparacion entre codigo y produccion solo tiene sentido si ambos son "
-            "las dos caras del mismo despliegue: revisa la direccion antes de sacar "
+            "El repositorio y la dirección podrían no corresponder al mismo proyecto. "
+            "La comparación entre código y producción solo tiene sentido si ambos son "
+            "las dos caras del mismo despliegue: revisa la dirección antes de sacar "
             "conclusiones de la discrepancia."
         )
 

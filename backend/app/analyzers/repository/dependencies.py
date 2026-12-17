@@ -81,7 +81,7 @@ class DependenciesAnalyzer:
 
         vulnerable, status = _query_osv(con_version[:MAX_PACKAGES_TO_QUERY])
         if status == "ok" and len(declarados_con_version) < COBERTURA_MINIMA * len(declarados):
-            status = f"solo se conoce la version de {len(declarados_con_version)} de {len(declarados)}"
+            status = f"solo se conoce la versión de {len(declarados_con_version)} de {len(declarados)}"
 
         en_produccion = [v for v in vulnerable if not v["package"].dev]
         al_programar = [v for v in vulnerable if v["package"].dev]
@@ -102,9 +102,9 @@ class DependenciesAnalyzer:
                 FindingData(
                     type="dependency",
                     severity=resto[0]["severity"],
-                    title=f"Hay {len(resto)} dependencias vulnerables mas",
+                    title=f"Hay {len(resto)} dependencias vulnerables más",
                     description=f"En total {len(en_produccion)} dependencias tienen vulnerabilidades conocidas.",
-                    recommendation="Revisa el informe completo con la herramienta de auditoria de tu gestor.",
+                    recommendation="Revisa el informe completo con la herramienta de auditoría de tu gestor.",
                 )
             )
         if al_programar:
@@ -117,10 +117,10 @@ class DependenciesAnalyzer:
                 FindingData(
                     type="dependency",
                     severity="medium",
-                    title=f"{sin_fijar} dependencias sin version fijada",
+                    title=f"{sin_fijar} dependencias sin versión fijada",
                     description=(
-                        "Mas de la mitad de las dependencias no fijan version. Cada instalacion "
-                        "puede traer codigo distinto, y una version nueva con un fallo entra sin "
+                        "Más de la mitad de las dependencias no fijan versión. Cada instalación "
+                        "puede traer código distinto, y una versión nueva con un fallo entra sin "
                         "que nadie lo decida. Tampoco se puede saber si la que usas es vulnerable."
                     ),
                     recommendation="Fija las versiones y versiona el lockfile.",
@@ -134,11 +134,11 @@ def _hallazgo(vuln: dict) -> FindingData:
     paquete: Paquete = vuln["package"]
     cuantas = "una vulnerabilidad conocida" if vuln["count"] == 1 else f"{vuln['count']} vulnerabilidades conocidas"
     gravedad = f", de gravedad {_GRAVEDAD_ESCRITA[vuln['severity']]}" if vuln["severity_known"] else ""
-    destino = f"la {vuln['fixed']} o una posterior" if vuln["fixed"] else "una version corregida"
+    destino = f"la {vuln['fixed']} o una posterior" if vuln["fixed"] else "una versión corregida"
     if paquete.directo:
         origen, arreglo = "", f"Actualiza {paquete.name} a {destino}."
     else:
-        origen = " No la declaras tu: la trae otra de tus dependencias."
+        origen = " No la declaras tú: la trae otra de tus dependencias."
         arreglo = (
             f"Actualiza la dependencia que trae {paquete.name}, o fuerza {destino} desde tu gestor de paquetes."
         )
@@ -147,7 +147,7 @@ def _hallazgo(vuln: dict) -> FindingData:
         severity=vuln["severity"],
         title=f"Dependencia vulnerable: {paquete.name} {paquete.version}",
         description=(
-            f"La version usada tiene {cuantas}{gravedad} ({', '.join(vuln['ids'][:3])}). Un atacante puede "
+            f"La versión usada tiene {cuantas}{gravedad} ({', '.join(vuln['ids'][:3])}). Un atacante puede "
             f"aprovecharla sin necesidad de encontrar un fallo nuevo.{origen}"
         ),
         file_path=paquete.archivo,
@@ -157,17 +157,17 @@ def _hallazgo(vuln: dict) -> FindingData:
 
 def _hallazgo_de_desarrollo(vulnerables: list[dict]) -> FindingData:
     nombres = sorted({v["package"].name for v in vulnerables})
-    lista = ", ".join(nombres[:8]) + (f" y {len(nombres) - 8} mas" if len(nombres) > 8 else "")
+    lista = ", ".join(nombres[:8]) + (f" y {len(nombres) - 8} más" if len(nombres) > 8 else "")
     return FindingData(
         type="dependency",
         severity="low",
         title=f"{len(nombres)} herramientas de desarrollo con vulnerabilidades conocidas",
         description=(
-            f"Son {lista}. Solo se usan al programar o probar, asi que no llegan a quien usa la "
-            "aplicacion ni penalizan la nota."
+            f"Son {lista}. Solo se usan al programar o probar, así que no llegan a quien usa la "
+            "aplicación ni penalizan la nota."
         ),
         file_path=vulnerables[0]["package"].archivo,
-        recommendation="Actualizalas cuando toque, por ejemplo con la herramienta de auditoria de tu gestor.",
+        recommendation="Actualízalas cuando toque, por ejemplo con la herramienta de auditoría de tu gestor.",
     )
 
 

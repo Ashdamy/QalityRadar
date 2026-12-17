@@ -61,30 +61,30 @@ def explain_discrepancy(repo_score: float, url_score: float) -> tuple[str, str] 
     if delta < 0:
         # Produccion mejor que el codigo.
         explicacion = (
-            f"Tu codigo puntua {repo_score:g} pero en produccion se ve como {url_score:g}. "
-            "La aplicacion desplegada esta mejor de lo que el repositorio sugiere. "
-            "Lo habitual es que la plataforma de despliegue anada por su cuenta HTTPS, "
-            "compresion y cabeceras de cache, de modo que la web hereda buenas practicas "
-            "que no estan en tu codigo."
+            f"Tu código puntúa {repo_score:g} pero en producción se ve como {url_score:g}. "
+            "La aplicación desplegada está mejor de lo que el repositorio sugiere. "
+            "Lo habitual es que la plataforma de despliegue añada por su cuenta HTTPS, "
+            "compresión y cabeceras de cache, de modo que la web hereda buenas prácticas "
+            "que no están en tu código."
         )
         recomendaciones = (
             "Esa ventaja no es tuya: si migras de proveedor, desaparece y la nota de "
-            "produccion caeria hacia la del codigo. Lleva esas configuraciones al propio "
+            "producción caería hacia la del código. Lleva esas configuraciones al propio "
             "repositorio y ataca primero lo que ninguna plataforma puede compensar: las "
-            "pruebas, la documentacion y la estructura del codigo."
+            "pruebas, la documentación y la estructura del código."
         )
     else:
         # Codigo mejor que produccion.
         explicacion = (
-            f"Tu codigo puntua {repo_score:g} pero en produccion se ve como {url_score:g}. "
-            "El proyecto esta mejor hecho de lo que llega al usuario final: algo se pierde "
-            "entre el repositorio y el despliegue. Suele deberse a configuracion del "
-            "servidor, del proveedor o del proceso de publicacion."
+            f"Tu código puntúa {repo_score:g} pero en producción se ve como {url_score:g}. "
+            "El proyecto está mejor hecho de lo que llega al usuario final: algo se pierde "
+            "entre el repositorio y el despliegue. Suele deberse a configuración del "
+            "servidor, del proveedor o del proceso de publicación."
         )
         recomendaciones = (
-            "Revisa la configuracion de despliegue antes que el codigo: comprueba las "
-            "cabeceras de seguridad, la compresion y la cache del servidor. El esfuerzo "
-            "invertido en el repositorio no le esta llegando a quien usa la aplicacion."
+            "Revisa la configuración de despliegue antes que el código: comprueba las "
+            "cabeceras de seguridad, la compresión y la cache del servidor. El esfuerzo "
+            "invertido en el repositorio no le está llegando a quien usa la aplicación."
         )
 
     return explicacion, recomendaciones

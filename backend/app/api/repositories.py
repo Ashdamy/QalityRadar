@@ -125,7 +125,7 @@ def analyze_repository(
     if repository.is_private:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="solo se analizan repositorios publicos",
+            detail="solo se analizan repositorios públicos",
         )
 
     rama = None
@@ -134,7 +134,7 @@ def analyze_repository(
             rama = validate_branch(payload.branch)
         except ValueError as exc:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="nombre de rama no valido"
+                status_code=status.HTTP_400_BAD_REQUEST, detail="nombre de rama no válido"
             ) from exc
 
     ya_analizado = _analisis_reutilizable(db, repository, rama, current_user)

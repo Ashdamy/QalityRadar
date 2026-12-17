@@ -95,14 +95,14 @@ class SecretsScanAnalyzer:
                     severity="critical",
                     title=f"Secreto expuesto: {rule}",
                     description=(
-                        "Gitleaks detecto una credencial en el codigo. Cualquiera con acceso al "
-                        "repositorio puede usarla. Ademas, este analisis solo revisa el estado "
+                        "Gitleaks detectó una credencial en el código. Cualquiera con acceso al "
+                        "repositorio puede usarla. Además, este análisis solo revisa el estado "
                         "actual: si la credencial estuvo antes en otro archivo, sigue en el "
                         "historial de git aunque hoy no aparezca."
                     ),
                     file_path=ubicacion,
                     recommendation=(
-                        "Rota la credencial de inmediato, retirala del codigo y muevela a una "
+                        "Rota la credencial de inmediato, retírala del código y muévela a una "
                         "variable de entorno. Rotarla es lo primero: borrarla del archivo no la "
                         "invalida."
                     ),
@@ -114,10 +114,10 @@ class SecretsScanAnalyzer:
                 FindingData(
                     type="security",
                     severity="critical",
-                    title=f"Hay {len(reales) - MAX_REPORTED_SECRETS} secretos expuestos mas",
+                    title=f"Hay {len(reales) - MAX_REPORTED_SECRETS} secretos expuestos más",
                     description=(
                         f"Se detectaron {len(reales)} credenciales en total. Se listan las primeras "
-                        f"{MAX_REPORTED_SECRETS}; el resto sigue el mismo patron."
+                        f"{MAX_REPORTED_SECRETS}; el resto sigue el mismo patrón."
                     ),
                     recommendation="Revisa el repositorio completo con Gitleaks en local.",
                 )
@@ -132,11 +132,11 @@ class SecretsScanAnalyzer:
                     title=f"Hay {len(de_prueba)} credenciales en archivos de prueba",
                     description=(
                         "Se detectaron credenciales en rutas de tests o material de ejemplo, donde "
-                        "casi siempre son ficticias y estan puestas a proposito. No penalizan la "
-                        "puntuacion, pero conviene confirmar que ninguna es real."
+                        "casi siempre son ficticias y están puestas a propósito. No penalizan la "
+                        "puntuación, pero conviene confirmar que ninguna es real."
                     ),
                     file_path=ubicaciones[0],
-                    recommendation="Verifica que sean ficticias; si alguna es real, rotala y retirala.",
+                    recommendation="Verifica que sean ficticias; si alguna es real, rótala y retírala.",
                 )
             )
 

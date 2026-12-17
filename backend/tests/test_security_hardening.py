@@ -208,7 +208,7 @@ def test_el_tope_global_corta_aunque_cada_usuario_tenga_hueco():
 
         with pytest.raises(RateLimitExceeded) as excinfo:
             check_and_reserve(uuid.uuid4(), str(uuid.uuid4()))
-        assert "maximo de analisis" in excinfo.value.message
+        assert "máximo de análisis" in excinfo.value.message
     finally:
         for usuario, reserva in reservas:
             release(usuario, reserva)
