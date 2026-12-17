@@ -1,24 +1,24 @@
 # QalitiRadar
 
-**Mide la calidad de tu software con ISO/IEC 25010:2023: el código, la aplicación desplegada o ambos, y por qué no puntúan igual.**
+**Mide la calidad de tus repositorios de GitHub con ISO/IEC 25010:2023 y te dice qué arreglar primero.**
 
+[![Pruebas](https://github.com/Ashdamy/QalityRadar/actions/workflows/pruebas.yml/badge.svg?branch=main)](https://github.com/Ashdamy/QalityRadar/actions/workflows/pruebas.yml)
 [![Auditoría de dependencias](https://github.com/Ashdamy/QalityRadar/actions/workflows/dependencias.yml/badge.svg?branch=main)](https://github.com/Ashdamy/QalityRadar/actions/workflows/dependencias.yml)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-3cc9d0)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-000000)
 ![ISO/IEC 25010:2023](https://img.shields.io/badge/ISO%2FIEC-25010%3A2023-5fd4da)
 
-Escáner de calidad de software basado en **ISO/IEC 25010:2023**. Analiza el código de un repositorio de GitHub, una aplicación ya desplegada, o ambos a la vez, y devuelve una puntuación por característica —con su desglose por subcaracterística—, hallazgos, riesgos y un plan de mejora priorizado.
+Escáner de calidad de software basado en **ISO/IEC 25010:2023**. Analiza el código de un repositorio público de GitHub y devuelve una nota, un veredicto, la puntuación de cada característica —con su desglose por subcaracterística— y la lista de lo que hay que arreglar, ordenada por gravedad y con los puntos que suma cada arreglo.
 
 ![Resultado de un análisis](docs/screenshots/04-resultado-del-analisis.png)
 
-> **In English:** QalitiRadar is an open-source software quality scanner built on the ISO/IEC 25010:2023 quality model. It analyzes a public GitHub repository, a deployed web application, or both, and returns a score per quality characteristic, findings with concrete fixes, and a prioritized improvement plan. In combined mode it explains *why* the code and the production site score differently, for example when the hosting platform adds security headers the repository itself lacks. Untrusted code is never executed: analysis is static and runs in an isolated, network-less container. The interface and documentation are in Spanish.
+> **In English:** QalitiRadar is an open-source software quality scanner built on the ISO/IEC 25010:2023 quality model. It analyzes a public GitHub repository and returns an overall score, a score per quality characteristic, and a prioritized list of concrete fixes, each with the points it would add. It can also watch a repository and re-analyze it when new commits land. Untrusted code is never executed: analysis is static, and secret scanning runs in an isolated, network-less container. The interface and documentation are in Spanish.
 
 ### Lo que lo hace distinto
 
-- **Código frente a producción.** No se limita a un lado: compara el repositorio con lo que de verdad llega a los usuarios y explica la diferencia.
 - **Los puntos se ganan.** Cada característica parte de cero y solo sube con evidencia; un hallazgo grave pone techo a la nota.
-- **Hallazgos accionables.** Cada uno dice por qué importa y cómo arreglarlo, y el plan de mejora los ordena por lo que ganarías.
+- **Dice qué hacer primero.** Cada problema explica por qué importa, cómo se arregla, en qué archivo está y cuántos puntos sumaría.
 - **Seguro con código ajeno.** Nunca ejecuta lo que analiza; el aislamiento está verificado con pruebas reales contra Docker.
 - **Honesto con sus límites.** Lo que no mide lo dice, y la confianza del resultado baja en consecuencia.
 
@@ -26,22 +26,21 @@ Escáner de calidad de software basado en **ISO/IEC 25010:2023**. Analiza el có
 
 ## Qué hace
 
-| Modo | Qué analiza | Características ISO |
-|---|---|---|
-| **Repositorio** | El código fuente de un repositorio público de GitHub | 5, más un indicador de salud aparte |
-| **URL** | Una aplicación ya desplegada, sin acceso al código | 5 |
-| **Combinado** | Ambos, y explica **por qué no puntúan igual** | 10 |
+Analiza un repositorio público de GitHub y puntúa cinco características de la norma:
 
-> **La aplicación se centra en los repositorios.** Los modos URL y combinado siguen en el código y en la API, y sus informes ya hechos se pueden abrir, pero la interfaz no los ofrece por ahora.
+| Característica | Algunas de las señales que mira |
+|---|---|
+| **Adecuación funcional** | README con instalación y uso, funciones sin implementar, licencia |
+| **Fiabilidad** | Pruebas, manejo de errores, registro, migraciones |
+| **Seguridad** | Secretos en el código, SQL concatenado, dependencias con vulnerabilidades conocidas |
+| **Mantenibilidad** | Tamaño de archivos y funciones, anidamiento, comentarios, linter |
+| **Flexibilidad** | Contenedores, versiones fijadas, configuración por entorno, integración continua |
 
-Entre los dos modos se cubren **8 de las 9** características de la norma. La que falta, **protección** (*safety*), queda fuera a propósito: exige evaluación humana del riesgo real del sistema y no se puede inferir leyendo código o HTML.
+La **actividad del proyecto** (estrellas, forks, frescura) se enseña aparte, como indicador de salud, y no entra en la nota.
 
-El modo combinado es el que más información da. Cuando el código y la producción cuentan historias distintas, esa diferencia es accionable:
+Además: **seguimiento continuo** de los proyectos que enganches, avisos cuando la calidad empeora, histórico y comparación entre análisis, exportación a PDF, enlaces públicos temporales para compartir un informe e insignia para el README.
 
-- **Código malo, producción buena** → la plataforma de despliegue te está regalando HTTPS, compresión y cabeceras. Esa ventaja no es tuya: desaparece si cambias de proveedor.
-- **Código bueno, producción mala** → el proyecto está bien hecho pero mal desplegado, y esa calidad no le llega a quien usa la aplicación.
-
-Además: histórico y comparación entre análisis, exportación a PDF, enlaces públicos temporales para compartir un informe, avisos cuando la calidad empeora, y **seguimiento continuo** de proyectos enganchados.
+> **¿Y las aplicaciones desplegadas?** El análisis de una dirección web y el combinado (código y web a la vez) siguen en el código y en la API, y sus informes ya hechos se pueden abrir, pero la interfaz no los ofrece por ahora. Qué miden está en [`docs/ISO_25010_MAPPING.md`](docs/ISO_25010_MAPPING.md).
 
 ## La puntuación es exigente a propósito
 
@@ -75,19 +74,21 @@ Con email y contraseña, o conectando tu cuenta de GitHub.
 
 Al entrar se ve directamente la lista de tus repositorios públicos. Si entraste con correo, ahí mismo se conecta GitHub.
 
+![Lista de repositorios](docs/screenshots/02-repositorios.png)
+
 ### 3. Lanzar el análisis
 
 Elige uno y pulsa **Analizar seleccionado**. El menú de arriba lleva a tus análisis y al seguimiento.
 
 ### 4. Leer el resultado
 
-Puntuación global, radar por dimensiones, resumen generado y la lista de hallazgos ordenada por gravedad.
+A la izquierda, la nota, el veredicto y cada característica. En el centro, qué arreglar, de lo más grave a lo más leve y con los puntos que suma cada arreglo. A la derecha, el detalle del que elijas: por qué importa, cómo se arregla y en qué archivo está.
 
 ![Resultado del análisis](docs/screenshots/04-resultado-del-analisis.png)
 
-El radar y el desglose por dimensión enseñan dónde está el problema, no solo cuánto duele:
+Al elegir una característica se ven solo sus problemas y de dónde sale su nota:
 
-![Dimensiones del análisis](docs/screenshots/04b-dimensiones.png)
+![Detalle de la característica Seguridad](docs/screenshots/04b-dimensiones.png)
 
 ### 5. Compartir el informe
 
@@ -206,7 +207,7 @@ Navegador ──▶ Next.js ──▶ FastAPI ──▶ PostgreSQL
 
 **Backend:** Python 3.11, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL 16, Celery, Redis
 **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4
-**Análisis:** Gitleaks en sandbox, OSV.dev para vulnerabilidades de dependencias
+**Análisis:** Gitleaks en sandbox, OSV.dev para las vulnerabilidades de las versiones instaladas
 **Informes:** ReportLab · **Resúmenes:** Hugging Face (con plantilla de respaldo)
 
 ### Seguridad
@@ -224,9 +225,9 @@ Al analizar una URL se resuelve el DNS y se valida la IP **en cada salto de redi
 
 ### Control sobre cada análisis
 
-Desde **Ver todos tus análisis** se llega a todo lo que has analizado, incluidos los de dirección, que antes no colgaban de ninguna pantalla. Desde ahí se puede **cancelar** uno en marcha —devuelve el hueco de cuota al momento— y **reintentar** uno que no terminó bien, reutilizando el mismo identificador para que los enlaces que ya repartiste sigan valiendo. Los primeros tres reintentos no gastan cuota: si falló por un corte de red, no tiene por qué pagarlo quien lo pidió.
+Desde **Mis análisis** se llega a todo lo que has analizado. Desde ahí se puede **cancelar** uno en marcha —devuelve el hueco de cuota al momento— y **reintentar** uno que no terminó bien, reutilizando el mismo identificador para que los enlaces que ya repartiste sigan valiendo. Los primeros tres reintentos no gastan cuota: si falló por un corte de red, no tiene por qué pagarlo quien lo pidió.
 
-Al lanzar un análisis de repositorio se puede indicar **rama**, y si el commit no ha cambiado desde el último análisis reciente se devuelve ese en vez de repetirlo. Pasadas 24 horas se vuelve a analizar aunque el commit sea el mismo: el código no cambió, pero las vulnerabilidades conocidas de sus dependencias sí pueden haberlo hecho.
+Por la API se puede indicar además la **rama**. Si el commit no ha cambiado desde el último análisis reciente se devuelve ese en vez de repetirlo. Pasadas 24 horas se vuelve a analizar aunque el commit sea el mismo: el código no cambió, pero las vulnerabilidades conocidas de sus dependencias sí pueden haberlo hecho.
 
 ### Insignia para tu README
 
@@ -245,9 +246,11 @@ El inventario completo de defensas —y, con la misma franqueza, lo que **no** e
 ## Pruebas
 
 ```bash
-cd backend && pytest              # 613 pruebas (3 se saltan en Windows: enlaces simbólicos)
+cd backend && pytest              # más de mil pruebas
 cd frontend && npx playwright test # recorridos end-to-end
 ```
+
+GitHub las ejecuta solas en cada pull request ([`pruebas.yml`](.github/workflows/pruebas.yml)), junto con el lint, los tipos y la compilación del frontend. Corren en Linux y con Docker, así que allí también se ejecutan las que en Windows se saltan: las de enlaces simbólicos y las del aislamiento.
 
 Las end-to-end usan un navegador real contra la aplicación en marcha. Requieren los servicios levantados, una base de datos cuyo nombre acabe en `_test` y que el backend envíe el correo a Mailpit (`SMTP_HOST=localhost`, `SMTP_PORT=1025`, `SMTP_STARTTLS=false`): leen de ahí el enlace de verificación.
 
@@ -272,18 +275,17 @@ Las end-to-end usan un navegador real contra la aplicación en marcha. Requieren
 Se declaran porque afectan a cómo hay que leer los resultados:
 
 - **Solo repositorios públicos.** Los privados quedan fuera del alcance actual.
-- **Se analiza una sola página** en el modo URL, la que se indique — no el sitio entero.
+- **El modo URL, hoy solo en la API, analiza una sola página**, la que se indique — no el sitio entero.
 - **El modo URL es análisis estático por defecto**: lee el HTML y las cabeceras HTTP. Con `NAVEGADOR_REAL=true` y la imagen `navegador/` construida, además abre la página en un navegador aislado y mide las Core Web Vitals con Lighthouse y la accesibilidad con axe-core; esa medición llega unos segundos después del resultado estático. Ver [`docs/ISO_25010_MAPPING.md`](docs/ISO_25010_MAPPING.md).
 - **Sin la medición en navegador, las comprobaciones de accesibilidad son estáticas** sobre el HTML y no sustituyen a una auditoría con axe-core.
 - **La calidad del código solo se analiza en Python, JavaScript y TypeScript.** En otros lenguajes la mantenibilidad sale de una parte del código; cuando lo analizado baja del 70%, el resultado lo avisa y la confianza baja.
-- **La actividad del proyecto no forma parte de ISO/IEC 25010** y por eso no entra en la nota: se enseña aparte, como indicador de salud.
 - **La referencia por lenguaje es simulada**, y así se rotula en pantalla, hasta que haya datos reales.
 
 ---
 
 ## Estado
 
-Los tres modos de análisis funcionan de principio a fin. Queda el despliegue en producción.
+El análisis de repositorios funciona de principio a fin. Queda el despliegue en producción.
 
 Las defensas que hacen falta para abrirlo al público están implementadas: verificación del correo, recuperación de contraseña, tope global de análisis simultáneos, límite de registros por IP, longitud mínima de contraseña, revocación real de sesión y `noindex` en los informes compartidos. Los detalles y qué ajustar según la máquina están en [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
@@ -293,7 +295,7 @@ Antes de abrirlo hay que rellenar los datos de la empresa en la política de pri
 
 Las contribuciones son bienvenidas, y no hace falta escribir código para ayudar:
 
-- **Prueba un análisis y cuéntalo.** Si una nota te parece injusta, abre un [issue](https://github.com/Ashdamy/QalityRadar/issues) con el repositorio o la URL que analizaste: así se calibra la escala.
+- **Prueba un análisis y cuéntalo.** Si una nota te parece injusta, abre un [issue](https://github.com/Ashdamy/QalityRadar/issues) con el repositorio que analizaste: así se calibra la escala.
 - **Propón una señal nueva** para una característica que hoy no se mide. [`docs/ISO_25010_MAPPING.md`](docs/ISO_25010_MAPPING.md) indica cuáles faltan.
 - **Código:** crea una rama desde `main`, añade pruebas para lo que cambies y comprueba que `pytest` pasa antes de abrir el pull request.
 
