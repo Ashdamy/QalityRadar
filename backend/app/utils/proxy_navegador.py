@@ -78,7 +78,7 @@ def elegir_ip(host: str, puerto: int, resolver=resolver_sistema) -> str:
     # Todas, no solo la primera: si una es interna, el dominio no es de fiar.
     for ip in candidatas:
         if not ip_publica(ip):
-            raise Bloqueado(f"{host} apunta a {ip}, que no es una IP publica")
+            raise Bloqueado(f"{host} apunta a {ip}, que no es una IP pública")
     return candidatas[0]
 
 

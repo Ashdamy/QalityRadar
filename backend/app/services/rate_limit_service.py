@@ -153,14 +153,14 @@ def _reservar(
     # analisis si no hay memoria para atenderlos.
     if cliente.zcard(_GLOBAL_RUNNING_KEY) >= MAX_GLOBAL_CONCURRENT:
         raise RateLimitExceeded(
-            "El servicio esta atendiendo el maximo de analisis a la vez. "
+            "El servicio está atendiendo el máximo de análisis a la vez. "
             "Vuelve a intentarlo en unos minutos.",
             120,
         )
 
     if cliente.zcard(en_curso) >= max_simultaneos:
         raise RateLimitExceeded(
-            f"Ya hay {max_simultaneos} analisis{sufijo} en curso. Espera a que terminen.",
+            f"Ya hay {max_simultaneos} análisis{sufijo} en curso. Espera a que terminen.",
             60,
         )
 
@@ -180,7 +180,7 @@ def _reservar(
         )
         espera = int(mas_antiguo[0][1] + ventana - ahora) + 1 if mas_antiguo else ventana
         raise RateLimitExceeded(
-            f"Has alcanzado el limite de {maximo} analisis{sufijo} {unidad}.",
+            f"Has alcanzado el límite de {maximo} análisis{sufijo} {unidad}.",
             max(1, espera),
         )
 
@@ -258,8 +258,8 @@ def check_registration_ip(ip: str | None) -> None:
 
     if cliente.zcard(clave) >= MAX_REGISTRATIONS_PER_IP_HOUR:
         raise RateLimitExceeded(
-            "Se han creado demasiadas cuentas desde esta conexion. "
-            "Vuelve a intentarlo mas tarde.",
+            "Se han creado demasiadas cuentas desde esta conexión. "
+            "Vuelve a intentarlo más tarde.",
             HOUR_SECONDS,
         )
 
@@ -319,7 +319,7 @@ def check_password_reset(email: str, ip: str | None) -> None:
     for clave, maximo in claves:
         cliente.zremrangebyscore(clave, 0, ahora - HOUR_SECONDS)
         if cliente.zcard(clave) >= maximo:
-            raise RateLimitExceeded("Demasiadas peticiones; vuelve a intentarlo mas tarde.", HOUR_SECONDS)
+            raise RateLimitExceeded("Demasiadas peticiones; vuelve a intentarlo más tarde.", HOUR_SECONDS)
 
     for clave, _ in claves:
         cliente.zadd(clave, {str(uuid.uuid4()): ahora})
@@ -378,7 +378,7 @@ def check_login_allowed(email: str, ip: str | None) -> None:
             int(mas_antiguo[0][1] + HOUR_SECONDS - ahora) + 1 if mas_antiguo else HOUR_SECONDS
         )
         raise RateLimitExceeded(
-            "Demasiados intentos fallidos. Vuelve a intentarlo mas tarde.",
+            "Demasiados intentos fallidos. Vuelve a intentarlo más tarde.",
             max(1, espera),
         )
 

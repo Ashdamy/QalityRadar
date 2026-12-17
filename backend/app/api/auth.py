@@ -250,7 +250,7 @@ def verify_email(payload: VerifyEmailRequest, request: Request, db: Session = De
     """
     invalido = HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
-        detail="El enlace no es valido o ha caducado. Inicia sesion y te enviaremos otro.",
+        detail="El enlace no es válido o ha caducado. Inicia sesión y te enviaremos otro.",
     )
     try:
         user_id = decode_email_verification_token(payload.token)
@@ -311,7 +311,7 @@ def reset_password(
 ) -> None:
     invalido = HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
-        detail="El enlace no es valido, ya se uso o ha caducado. Pide otro.",
+        detail="El enlace no es válido, ya se usó o ha caducado. Pide otro.",
     )
     try:
         user_id, huella = decode_password_reset_token(payload.token)
@@ -377,7 +377,7 @@ def github_callback(
     if not consume_state(state):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="la solicitud de autenticacion no es valida o ha caducado; vuelve a intentarlo",
+            detail="la solicitud de autenticación no es válida o ha caducado; vuelve a intentarlo",
         )
 
     github_token = github_service.exchange_code_for_token(code)
@@ -465,14 +465,14 @@ def refresh(
     token = del_cuerpo or refresco_en_cookie
     if not token:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="refresh token invalido"
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="refresh token inválido"
         )
 
     try:
         user_id = decode_refresh_token(token)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="refresh token invalido"
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="refresh token inválido"
         ) from exc
 
     # Que la firma sea valida no basta. Hay que comprobar que la sesion siga
@@ -480,13 +480,13 @@ def refresh(
     # caducado.
     if not session_service.is_active(db, token):
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="la sesion ya no esta activa"
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="la sesión ya no está activa"
         )
 
     # Y que la cuenta siga existiendo: son 30 dias de margen.
     if db.get(User, user_id) is None:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="refresh token invalido"
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="refresh token inválido"
         )
 
     nuevo_refresco = create_refresh_token(user_id)
@@ -575,7 +575,7 @@ def delete_account(
         clave = payload.password if payload else None
         if not clave or not verify_password(clave, current_user.password_hash):
             raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED, detail="la contrasena no es correcta"
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="la contraseña no es correcta"
             )
 
     db.delete(current_user)
@@ -616,7 +616,7 @@ def change_password(
     if current_user.password_hash is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Tu cuenta no tiene contrasena. Crea una con 'Olvidaste tu contrasena?'.",
+            detail="Tu cuenta no tiene contraseña. Crea una con «¿Olvidaste tu contraseña?».",
         )
     ip = request.client.host if request.client else None
     # Comparte contador con el login: si no, este endpoint seria una forma de
@@ -628,7 +628,7 @@ def change_password(
     if not verify_password(payload.current_password, current_user.password_hash):
         record_login_failure(current_user.email, ip)
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="La contrasena actual no es correcta."
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="La contraseña actual no es correcta."
         )
 
     current_user.password_hash = hash_password(payload.new_password)

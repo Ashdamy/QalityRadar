@@ -109,8 +109,8 @@ class StructureAnalyzer:
                 FindingData(
                     type="structure",
                     severity="high",
-                    title="Repositorio vacio",
-                    description="No se encontro ningun archivo analizable en el repositorio.",
+                    title="Repositorio vacío",
+                    description="No se encontró ningún archivo analizable en el repositorio.",
                     recommendation="Verifica que la rama analizada sea la correcta.",
                 )
             )
@@ -121,8 +121,8 @@ class StructureAnalyzer:
                     severity="medium",
                     title="Falta .gitignore",
                     description=(
-                        "Sin .gitignore es facil acabar subiendo dependencias, artefactos de "
-                        "compilacion o archivos con credenciales al repositorio."
+                        "Sin .gitignore es fácil acabar subiendo dependencias, artefactos de "
+                        "compilación o archivos con credenciales al repositorio."
                     ),
                     recommendation="Agrega un .gitignore adecuado al lenguaje del proyecto.",
                 )
@@ -132,12 +132,12 @@ class StructureAnalyzer:
                 FindingData(
                     type="structure",
                     severity="low",
-                    title="Sin configuracion de linter o formateador",
+                    title="Sin configuración de linter o formateador",
                     description=(
-                        "No se encontro configuracion de linter ni de formateador, asi que el "
-                        "estilo del codigo no esta verificado de forma automatica."
+                        "No se encontró configuración de linter ni de formateador, así que el "
+                        "estilo del código no está verificado de forma automática."
                     ),
-                    recommendation="Anade un linter (ESLint, Ruff, RuboCop...) y su configuracion.",
+                    recommendation="Añade un linter (ESLint, Ruff, RuboCop...) y su configuración.",
                 )
             )
         if largest_file[1] > LARGE_FILE_LINES:
@@ -147,11 +147,11 @@ class StructureAnalyzer:
                     severity="medium",
                     title="Hay archivos demasiado grandes",
                     description=(
-                        f"El archivo mas grande tiene {largest_file[1]} lineas. Los archivos muy "
-                        "extensos son dificiles de entender, revisar y probar."
+                        f"El archivo más grande tiene {largest_file[1]} líneas. Los archivos muy "
+                        "extensos son difíciles de entender, revisar y probar."
                     ),
                     file_path=largest_file[0],
-                    recommendation="Divide el archivo en modulos con una responsabilidad clara cada uno.",
+                    recommendation="Divide el archivo en módulos con una responsabilidad clara cada uno.",
                 )
             )
         if average_lines > HIGH_AVERAGE_FILE_LINES:
@@ -161,10 +161,10 @@ class StructureAnalyzer:
                     severity="medium",
                     title="Los archivos son grandes de media",
                     description=(
-                        f"La media es de {average_lines} lineas por archivo, senal de que el codigo "
-                        "esta poco descompuesto."
+                        f"La media es de {average_lines} líneas por archivo, señal de que el código "
+                        "está poco descompuesto."
                     ),
-                    recommendation="Extrae responsabilidades a modulos mas pequenos.",
+                    recommendation="Extrae responsabilidades a módulos más pequeños.",
                 )
             )
 

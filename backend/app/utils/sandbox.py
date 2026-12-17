@@ -39,7 +39,7 @@ class SandboxResult:
 
 def build_docker_command(image: str, command: list[str], repo_dir: Path) -> list[str]:
     if image.startswith("-") or not _IMAGE_PATTERN.match(image):
-        raise ValueError(f"nombre de imagen no valido: {image!r}")
+        raise ValueError(f"nombre de imagen no válido: {image!r}")
     if not all(isinstance(part, str) for part in command):
         raise ValueError("cada elemento de command debe ser str")
     repo_dir = Path(repo_dir)

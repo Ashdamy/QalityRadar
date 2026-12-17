@@ -119,8 +119,8 @@ class Settings(BaseSettings):
         publicas = (self.frontend_base_url, self.public_base_url, self.github_oauth_redirect_uri)
         if not self.cookie_secure and any(url.startswith("https://") for url in publicas):
             raise ValueError(
-                "la aplicacion usa direcciones https pero COOKIE_SECURE=false: "
-                "la sesion viajaria tambien por HTTP. Pon COOKIE_SECURE=true"
+                "la aplicación usa direcciones https pero COOKIE_SECURE=false: "
+                "la sesión viajaría también por HTTP. Pon COOKIE_SECURE=true"
             )
         return self
 

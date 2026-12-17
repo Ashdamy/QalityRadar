@@ -58,7 +58,7 @@ def obtener_metricas(clave: str) -> dict[str, float]:
     if not clave_valida(clave):
         raise SonarError(
             "La clave del proyecto no es válida. Cópiala tal cual de SonarCloud "
-            "(por ejemplo, mi-organizacion_mi-proyecto).",
+            "(por ejemplo, mi-organización_mi-proyecto).",
             422,
         )
 

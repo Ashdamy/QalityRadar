@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 
 from app.services.scoring_service import score_dimension, score_url_dimension
 from app.services.medicion_navegador_service import PREFIJO_HALLAZGO as PREFIJO_AXE
+from app.utils.texto import sin_tildes
 
 SEVERIDADES = ("critical", "high", "medium", "low", "info")
 
@@ -239,8 +240,11 @@ REGLAS_REPOSITORIO: tuple[Regla, ...] = (
 
 
 def regla_para(titulo: str, *, url: bool) -> Regla | None:
+    # Sin tildes en los dos lados: los analisis viejos guardan los titulos sin
+    # ellas y tienen que seguir encontrando su regla.
+    titulo = sin_tildes(titulo)
     for regla in REGLAS_URL if url else REGLAS_REPOSITORIO:
-        if re.search(regla.titulo, titulo):
+        if re.search(sin_tildes(regla.titulo), titulo):
             return regla
     return None
 

@@ -142,6 +142,16 @@ def test_un_critico_que_ya_estaba_no_vuelve_a_avisar(contexto):
     assert "new_critical" not in _tipos(build_notifications(db, actual))
 
 
+def test_un_titulo_que_gano_tildes_no_es_un_problema_nuevo(contexto):
+    """Los analisis viejos guardan los titulos sin tildes."""
+    db, user_id, repo_id = contexto
+    anterior = _analisis(db, user_id, repo_id, 40, minutos_atras=10)
+    actual = _analisis(db, user_id, repo_id, 40)
+    _hallazgo(db, anterior.id, "critical", "Hay credenciales escritas en el codigo en 2 archivos")
+    _hallazgo(db, actual.id, "critical", "Hay credenciales escritas en el código en 2 archivos")
+    assert build_notifications(db, actual) == []
+
+
 def test_se_compara_con_el_mismo_repositorio_y_no_con_otro(contexto):
     db, user_id, repo_id = contexto
     otro = Repository(

@@ -94,7 +94,7 @@ def analyze_combined(
     if repository.is_private:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="solo se analizan repositorios publicos",
+            detail="solo se analizan repositorios públicos",
         )
 
     try:

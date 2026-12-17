@@ -65,9 +65,9 @@ class ActivityAnalyzer:
                 FindingData(
                     type="activity",
                     severity="high",
-                    title="El repositorio esta archivado",
+                    title="El repositorio está archivado",
                     description=(
-                        "GitHub lo marca como archivado: es de solo lectura y no recibira mas "
+                        "GitHub lo marca como archivado: es de solo lectura y no recibirá más "
                         "cambios, incluidas correcciones de seguridad."
                     ),
                     recommendation="No lo uses como dependencia activa; busca una alternativa mantenida.",
@@ -80,10 +80,10 @@ class ActivityAnalyzer:
                     severity="high",
                     title=f"Sin cambios desde hace {dias_sin_cambios} dias",
                     description=(
-                        "Ha pasado mas de un ano sin un solo commit. Un proyecto asi rara vez "
+                        "Ha pasado más de un año sin un solo commit. Un proyecto así rara vez "
                         "recibe correcciones de seguridad a tiempo."
                     ),
-                    recommendation="Comprueba si el proyecto sigue mantenido antes de depender de el.",
+                    recommendation="Comprueba si el proyecto sigue mantenido antes de depender de él.",
                 )
             )
         elif dias_sin_cambios is not None and dias_sin_cambios > STALE_DAYS:
@@ -92,7 +92,7 @@ class ActivityAnalyzer:
                     type="activity",
                     severity="medium",
                     title=f"Sin cambios desde hace {dias_sin_cambios} dias",
-                    description="Han pasado mas de seis meses sin actividad en el repositorio.",
+                    description="Han pasado más de seis meses sin actividad en el repositorio.",
                     recommendation="Retoma el mantenimiento o indica su estado en el README.",
                 )
             )
@@ -102,12 +102,12 @@ class ActivityAnalyzer:
                 FindingData(
                     type="activity",
                     severity="low",
-                    title="El repositorio no tiene descripcion",
+                    title="El repositorio no tiene descripción",
                     description=(
-                        "Sin descripcion en GitHub, quien lo encuentre no sabe que hace sin abrir "
-                        "el codigo."
+                        "Sin descripción en GitHub, quien lo encuentre no sabe qué hace sin abrir "
+                        "el código."
                     ),
-                    recommendation="Anade una descripcion breve en los ajustes del repositorio.",
+                    recommendation="Añade una descripción breve en los ajustes del repositorio.",
                 )
             )
 
@@ -126,11 +126,11 @@ class ActivityAnalyzer:
         except httpx.RequestError:
             return None, "no se pudo contactar con GitHub"
         if respuesta.status_code == 404:
-            return None, "el repositorio no existe o no es publico"
+            return None, "el repositorio no existe o no es público"
         if respuesta.status_code == 403:
-            return None, "limite de peticiones de GitHub alcanzado"
+            return None, "límite de peticiones de GitHub alcanzado"
         if respuesta.status_code != 200:
-            return None, f"GitHub respondio {respuesta.status_code}"
+            return None, f"GitHub respondió {respuesta.status_code}"
         try:
             return respuesta.json(), "ok"
         except ValueError:

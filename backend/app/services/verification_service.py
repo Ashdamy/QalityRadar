@@ -60,23 +60,23 @@ def send_verification_email(destinatario: str, enlace: str) -> None:
         "Hola:\n\n"
         "Para activar tu cuenta de QalitiRadar, abre este enlace:\n\n"
         f"{enlace}\n\n"
-        f"Caduca en {EMAIL_VERIFICATION_HOURS} horas. Si caduca, inicia sesion y te "
+        f"Caduca en {EMAIL_VERIFICATION_HOURS} horas. Si caduca, inicia sesión y te "
         "enviaremos otro.\n\n"
-        "Si no has creado tu esta cuenta, no abras el enlace: ignora este correo y "
-        f"la cuenta se borrara sola en {UNVERIFIED_RETENTION_DAYS} dias.\n",
+        "Si no has creado tú esta cuenta, no abras el enlace: ignora este correo y "
+        f"la cuenta se borrará sola en {UNVERIFIED_RETENTION_DAYS} dias.\n",
     )
 
 
 def send_password_reset_email(destinatario: str, enlace: str) -> None:
     _enviar(
         destinatario,
-        "Restablece tu contrasena de QalitiRadar",
+        "Restablece tu contraseña de QalitiRadar",
         "Hola:\n\n"
-        "Alguien ha pedido restablecer la contrasena de tu cuenta de QalitiRadar. "
+        "Alguien ha pedido restablecer la contraseña de tu cuenta de QalitiRadar. "
         "Para elegir una nueva, abre este enlace:\n\n"
         f"{enlace}\n\n"
         f"Caduca en {PASSWORD_RESET_MINUTES} minutos y solo sirve una vez.\n\n"
-        "Si no lo has pedido tu, ignora este correo: tu contrasena sigue siendo la "
+        "Si no lo has pedido tú, ignora este correo: tu contraseña sigue siendo la "
         "misma.\n",
     )
 
@@ -84,7 +84,7 @@ def send_password_reset_email(destinatario: str, enlace: str) -> None:
 def _enviar(destinatario: str, asunto: str, cuerpo: str) -> None:
     ajustes = get_settings()
     if not ajustes.smtp_host:
-        logger.error("SMTP_HOST sin configurar: no se envia el correo '%s'", asunto)
+        logger.error("SMTP_HOST sin configurar: no se envía el correo '%s'", asunto)
         return
 
     mensaje = EmailMessage()

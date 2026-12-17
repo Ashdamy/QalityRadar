@@ -48,7 +48,7 @@ def _completed_analyses(db: Session, repository_id: uuid.UUID) -> list[Analysis]
 @router.get(
     "/repositories/{repository_id}/benchmark",
     response_model=BenchmarkOut,
-    responses={204: {"description": "Sin analisis o sin referencia para su lenguaje"}},
+    responses={204: {"description": "Sin análisis o sin referencia para su lenguaje"}},
 )
 def get_benchmark(
     repository_id: uuid.UUID,
@@ -191,16 +191,16 @@ def get_comparison(
     uno = db.get(Analysis, analysis_id)
     otro = db.get(Analysis, other_id)
     if uno is None or otro is None or uno.user_id != current_user.id or otro.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="analisis no encontrado")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="análisis no encontrado")
     if uno.id == otro.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="hay que comparar dos analisis distintos",
+            detail="hay que comparar dos análisis distintos",
         )
     if uno.repository_id != otro.repository_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="solo se comparan analisis del mismo repositorio",
+            detail="solo se comparan análisis del mismo repositorio",
         )
 
     # La comparacion es dirigida: el mas antiguo es el punto de partida, para

@@ -114,7 +114,7 @@ def fetch_public_page(url: str) -> FetchResult:
                     truncated=truncado,
                 )
 
-    raise UnsafeUrlError(f"la direccion encadena mas de {MAX_REDIRECTS} redirecciones")
+    raise UnsafeUrlError(f"la dirección encadena más de {MAX_REDIRECTS} redirecciones")
 
 
 def _leer_con_tope(respuesta: httpx.Response) -> tuple[str, int, bool]:

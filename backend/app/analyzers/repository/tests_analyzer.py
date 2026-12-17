@@ -57,8 +57,8 @@ class TestsAnalyzer:
                     type="test_coverage",
                     severity="high",
                     title="El proyecto no tiene tests",
-                    description="No se encontro ningun archivo de test, asi que no hay forma automatica de detectar regresiones.",
-                    recommendation="Empieza por tests unitarios de la logica de negocio mas critica.",
+                    description="No se encontró ningún archivo de test, así que no hay forma automática de detectar regresiones.",
+                    recommendation="Empieza por tests unitarios de la lógica de negocio más crítica.",
                 )
             )
         elif metrics["test_ratio"] < LOW_TEST_RATIO:
@@ -66,12 +66,12 @@ class TestsAnalyzer:
                 FindingData(
                     type="test_coverage",
                     severity="medium",
-                    title="Muy pocos tests para el tamano del proyecto",
+                    title="Muy pocos tests para el tamaño del proyecto",
                     description=(
-                        f"Hay {len(test_files)} archivos de test frente a {len(source_files)} de codigo "
-                        f"(proporcion {metrics['test_ratio']})."
+                        f"Hay {len(test_files)} archivos de test frente a {len(source_files)} de código "
+                        f"(proporción {metrics['test_ratio']})."
                     ),
-                    recommendation="Amplia la cobertura sobre los modulos que cambian con mas frecuencia.",
+                    recommendation="Amplía la cobertura sobre los módulos que cambian con más frecuencia.",
                 )
             )
 

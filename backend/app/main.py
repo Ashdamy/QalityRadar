@@ -43,7 +43,7 @@ async def limitar_tamano_del_cuerpo(request: Request, call_next):
     if declarado is not None and declarado.isdigit() and int(declarado) > MAX_REQUEST_BYTES:
         return JSONResponse(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            content={"detail": "el cuerpo de la peticion es demasiado grande"},
+            content={"detail": "el cuerpo de la petición es demasiado grande"},
         )
     return await call_next(request)
 

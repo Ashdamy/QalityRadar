@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 # Una sola tabla de nombres para todo el producto; history.py la reexporta.
 from app.services.iso25010 import DIMENSION_LABELS
+from app.utils.texto import sin_tildes
 
 from app.models.analysis import (
     Analysis,
@@ -96,7 +97,7 @@ def compare_analyses(db: Session, previous: Analysis, current: Analysis) -> Comp
                     previous_score,
                     current_score,
                     delta,
-                    f"{etiqueta} subio de {previous_score:.0f} a {current_score:.0f} (+{delta:.0f}).",
+                    f"{etiqueta} subió de {previous_score:.0f} a {current_score:.0f} (+{delta:.0f}).",
                 )
             )
         elif delta <= -SIGNIFICANT_DELTA:
@@ -106,7 +107,7 @@ def compare_analyses(db: Session, previous: Analysis, current: Analysis) -> Comp
                     previous_score,
                     current_score,
                     delta,
-                    f"{etiqueta} bajo de {previous_score:.0f} a {current_score:.0f} ({delta:.0f}).",
+                    f"{etiqueta} bajó de {previous_score:.0f} a {current_score:.0f} ({delta:.0f}).",
                     _severity_for_drop(abs(delta)),
                 )
             )
@@ -211,7 +212,8 @@ def _diff_findings(
     actuales = db.scalars(select(Finding).where(Finding.analysis_id == current_id)).all()
 
     def clave(f: Finding) -> tuple[str, str]:
-        return (f.title, f.file_path or "")
+        # Sin tildes: un titulo que gano tildes sigue siendo el mismo hallazgo.
+        return (sin_tildes(f.title), f.file_path or "")
 
     claves_anteriores = {clave(f) for f in anteriores}
     claves_actuales = {clave(f) for f in actuales}

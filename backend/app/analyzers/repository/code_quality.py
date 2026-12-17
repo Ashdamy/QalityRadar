@@ -147,15 +147,15 @@ class CodeQualityAnalyzer:
                         severity="info",
                         title="Cobertura parcial de lenguajes",
                         description=(
-                            f"La calidad del codigo (funciones, comentarios, anidamiento, tipos) "
-                            f"solo se pudo analizar en el {cobertura:.0%} de los archivos de codigo "
+                            f"La calidad del código (funciones, comentarios, anidamiento, tipos) "
+                            f"solo se pudo analizar en el {cobertura:.0%} de los archivos de código "
                             f"fuente: el analizador entiende Python, JavaScript y TypeScript. "
                             f"Quedaron fuera: {lista}. La nota de mantenibilidad habla sobre todo "
                             "de la parte analizada."
                         ),
                         recommendation=(
-                            "Toma la nota de mantenibilidad con cautela: no refleja el codigo en "
-                            "esos lenguajes. La confianza del analisis ya se ha rebajado por ello."
+                            "Toma la nota de mantenibilidad con cautela: no refleja el código en "
+                            "esos lenguajes. La confianza del análisis ya se ha rebajado por ello."
                         ),
                     )
                 )
@@ -167,11 +167,11 @@ class CodeQualityAnalyzer:
                     severity="medium" if len(long_functions) > 3 else "low",
                     title=f"Hay {len(long_functions)} funciones demasiado largas",
                     description=(
-                        f"La mas larga es `{worst[1]}` con {worst[2]} lineas. Las funciones muy "
-                        "extensas concentran varias responsabilidades y son dificiles de probar."
+                        f"La más larga es `{worst[1]}` con {worst[2]} líneas. Las funciones muy "
+                        "extensas concentran varias responsabilidades y son difíciles de probar."
                     ),
                     file_path=worst[0],
-                    recommendation="Extrae bloques con sentido propio a funciones mas pequenas.",
+                    recommendation="Extrae bloques con sentido propio a funciones más pequeñas.",
                 )
             )
         if deeply_nested:
@@ -180,13 +180,13 @@ class CodeQualityAnalyzer:
                 FindingData(
                     type="structure",
                     severity="medium",
-                    title="Codigo con anidamiento muy profundo",
+                    title="Código con anidamiento muy profundo",
                     description=(
                         f"Se alcanzan {worst_nest[1]} niveles de anidamiento. Cada nivel adicional "
-                        "multiplica los caminos posibles y dificulta razonar sobre el codigo."
+                        "multiplica los caminos posibles y dificulta razonar sobre el código."
                     ),
                     file_path=worst_nest[0],
-                    recommendation="Usa retornos tempranos o extrae la logica interna a funciones.",
+                    recommendation="Usa retornos tempranos o extrae la lógica interna a funciones.",
                 )
             )
         if code_lines > 200 and comment_ratio < LOW_COMMENT_RATIO:
@@ -194,10 +194,10 @@ class CodeQualityAnalyzer:
                 FindingData(
                     type="structure",
                     severity="low",
-                    title="Codigo con muy pocos comentarios",
+                    title="Código con muy pocos comentarios",
                     description=(
-                        f"Solo el {comment_ratio:.1%} de las lineas son comentarios. Las decisiones "
-                        "no evidentes quedan sin explicar para quien mantenga el codigo."
+                        f"Solo el {comment_ratio:.1%} de las líneas son comentarios. Las decisiones "
+                        "no evidentes quedan sin explicar para quien mantenga el código."
                     ),
                     recommendation="Documenta el porque de las decisiones no obvias.",
                 )
@@ -210,11 +210,11 @@ class CodeQualityAnalyzer:
                     severity="medium",
                     title=f"Hay {duplicated_files} archivos duplicados",
                     description=(
-                        "Se encontraron archivos con contenido identico. Un cambio en uno se olvida "
-                        "facilmente en el otro, y las correcciones se aplican a medias."
+                        "Se encontraron archivos con contenido idéntico. Un cambio en uno se olvida "
+                        "fácilmente en el otro, y las correcciones se aplican a medias."
                     ),
                     file_path=ejemplo[0],
-                    recommendation="Extrae el contenido comun a un unico modulo compartido.",
+                    recommendation="Extrae el contenido común a un único módulo compartido.",
                 )
             )
 

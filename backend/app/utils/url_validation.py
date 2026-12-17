@@ -60,10 +60,10 @@ def validate_public_url(url: str) -> ResolvedTarget:
 
     if parsed.scheme.lower() not in ALLOWED_SCHEMES:
         raise UnsafeUrlError(
-            f"solo se admiten direcciones http o https, no {parsed.scheme or 'una direccion sin esquema'}"
+            f"solo se admiten direcciones http o https, no {parsed.scheme or 'una dirección sin esquema'}"
         )
     if not parsed.hostname:
-        raise UnsafeUrlError("la direccion no tiene un nombre de host valido")
+        raise UnsafeUrlError("la dirección no tiene un nombre de host válido")
 
     hostname = parsed.hostname
     port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
@@ -97,7 +97,7 @@ def validate_public_url(url: str) -> ResolvedTarget:
     for ip in addresses:
         if not _is_public_ip(ip):
             raise UnsafeUrlError(
-                f"la direccion apunta a {ip}, que es una IP interna o reservada y no se analiza"
+                f"la dirección apunta a {ip}, que es una IP interna o reservada y no se analiza"
             )
 
     return ResolvedTarget(
@@ -115,6 +115,6 @@ def validate_redirect_chain(urls: list[str]) -> None:
     dejaria abierta justo la via que esto pretende cerrar.
     """
     if len(urls) > MAX_REDIRECTS + 1:
-        raise UnsafeUrlError(f"la direccion encadena mas de {MAX_REDIRECTS} redirecciones")
+        raise UnsafeUrlError(f"la dirección encadena más de {MAX_REDIRECTS} redirecciones")
     for url in urls:
         validate_public_url(url)

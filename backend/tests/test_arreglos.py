@@ -27,6 +27,7 @@ from app.services.scoring_service import (
     score_url_dimension,
 )
 from app.utils.safe_http import FetchResult
+from app.utils.texto import sin_tildes
 
 ANALIZADORES = Path(__file__).parent.parent / "app" / "analyzers"
 DE_URL = (SecurityHeadersAnalyzer, PerformanceAnalyzer, AccessibilityAnalyzer, UsabilityAnalyzer, CompatibilityAnalyzer)
@@ -334,3 +335,9 @@ def test_en_el_combinado_cada_arreglo_es_de_su_lado():
     assert por_id["produccion:csp"]["gains"] == {"produccion:security": 21}
     assert por_id["codigo:lockfile"]["gains"] == {"codigo:portability": 25}
     assert por_id["codigo:lockfile"]["dimension"] == "codigo:portability"
+
+
+@pytest.mark.parametrize("titulo", _titulos("repository"))
+def test_un_titulo_guardado_sin_tildes_sigue_teniendo_su_regla(titulo):
+    # Los analisis anteriores a las tildes guardan los titulos sin ellas.
+    assert regla_para(sin_tildes(titulo), url=False) is not None

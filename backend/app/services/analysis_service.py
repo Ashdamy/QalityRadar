@@ -248,7 +248,7 @@ def _mark_failed(db: Session, analysis: Analysis, message: str) -> None:
 # proyecto, pensando en quien los va a leer.
 _ERRORES_CON_MENSAJE_PROPIO = (ErrorDeClonado, UnsafeUrlError, ValueError)
 
-_MENSAJE_GENERICO = "el analisis fallo por un error inesperado"
+_MENSAJE_GENERICO = "el análisis falló por un error inesperado"
 
 
 def _safe_error_message(exc: Exception) -> str:
@@ -271,7 +271,7 @@ def _safe_error_message(exc: Exception) -> str:
     # Incluso los propios: el stderr de git trae la ruta del directorio
     # temporal, que no le dice nada a nadie y si dice donde estamos.
     if "/tmp/" in text or "\\Temp\\" in text or "qaliti-clone-" in text:
-        return "el analisis fallo al preparar el repositorio"
+        return "el análisis falló al preparar el repositorio"
     return text[:300] or _MENSAJE_GENERICO
 
 

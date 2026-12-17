@@ -86,7 +86,7 @@ def create_monitor(
     if (payload.repository_id is None) == (payload.app_id is None):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="indica un repositorio o una aplicacion, no ambos",
+            detail="indica un repositorio o una aplicación, no ambos",
         )
 
     if payload.repository_id is not None:
@@ -98,13 +98,13 @@ def create_monitor(
         if objetivo.is_private:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="solo se vigilan repositorios publicos",
+                detail="solo se vigilan repositorios públicos",
             )
     else:
         objetivo = db.get(DeployedApp, payload.app_id)
         if objetivo is None or objetivo.user_id != current_user.id:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="aplicacion no encontrada"
+                status_code=status.HTTP_404_NOT_FOUND, detail="aplicación no encontrada"
             )
 
     try:

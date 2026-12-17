@@ -77,13 +77,13 @@ class CicdAnalyzer:
                 FindingData(
                     type="cicd",
                     severity="medium",
-                    title="No hay integracion continua configurada",
+                    title="No hay integración continua configurada",
                     description=(
-                        "No se encontro configuracion de CI. Nada comprueba automaticamente los "
-                        "cambios antes de que se integren, asi que una regresion solo se detecta "
+                        "No se encontró configuración de CI. Nada comprueba automáticamente los "
+                        "cambios antes de que se integren, así que una regresión solo se detecta "
                         "cuando alguien la sufre."
                     ),
-                    recommendation="Anade un flujo de CI que al menos ejecute las pruebas en cada cambio.",
+                    recommendation="Añade un flujo de CI que al menos ejecute las pruebas en cada cambio.",
                 )
             )
         elif not runs_tests:
@@ -91,13 +91,13 @@ class CicdAnalyzer:
                 FindingData(
                     type="cicd",
                     severity="medium",
-                    title="La integracion continua no ejecuta pruebas",
+                    title="La integración continua no ejecuta pruebas",
                     description=(
-                        f"Se detecto {', '.join(sorted(set(detected)))}, pero su configuracion no "
-                        "parece ejecutar la bateria de pruebas. Un pipeline que no prueba no "
+                        f"Se detectó {', '.join(sorted(set(detected)))}, pero su configuración no "
+                        "parece ejecutar la batería de pruebas. Un pipeline que no prueba no "
                         "protege de regresiones."
                     ),
-                    recommendation="Anade un paso que ejecute las pruebas en cada cambio.",
+                    recommendation="Añade un paso que ejecute las pruebas en cada cambio.",
                 )
             )
 

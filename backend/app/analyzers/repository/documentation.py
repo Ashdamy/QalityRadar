@@ -51,8 +51,8 @@ class DocumentationAnalyzer:
                     type="documentation",
                     severity="high",
                     title="Falta el README",
-                    description="El repositorio no tiene un archivo README, asi que nadie puede saber que hace el proyecto ni como usarlo.",
-                    recommendation="Agrega un README.md que explique el proposito, la instalacion y un ejemplo de uso.",
+                    description="El repositorio no tiene un archivo README, así que nadie puede saber qué hace el proyecto ni cómo usarlo.",
+                    recommendation="Agrega un README.md que explique el propósito, la instalación y un ejemplo de uso.",
                 )
             )
         elif readme_length < MINIMUM_USEFUL_README_CHARS:
@@ -63,7 +63,7 @@ class DocumentationAnalyzer:
                     title="El README es demasiado breve",
                     description=f"El README tiene {readme_length} caracteres, insuficiente para explicar el proyecto.",
                     file_path=readme_path.name,
-                    recommendation="Amplia el README con proposito, instalacion, uso y ejemplos.",
+                    recommendation="Amplía el README con propósito, instalación, uso y ejemplos.",
                 )
             )
 
@@ -73,7 +73,7 @@ class DocumentationAnalyzer:
                     type="documentation",
                     severity="medium",
                     title="Falta la licencia",
-                    description="Sin un archivo LICENSE, legalmente nadie puede reutilizar el codigo.",
+                    description="Sin un archivo LICENSE, legalmente nadie puede reutilizar el código.",
                     recommendation="Agrega un archivo LICENSE con la licencia que elijas.",
                 )
             )

@@ -122,7 +122,7 @@ def test_el_primer_vistazo_analiza_para_tener_punto_de_partida(contexto, monkeyp
     db.commit()
 
     monkeypatch.setattr(monitor_service, "fetch_latest_commit_sha", lambda *_: "d" * 40)
-    assert check_monitor(db, monitor) == "analisis inicial"
+    assert check_monitor(db, monitor) == "análisis inicial"
 
 
 # --------------------------------------------------------------------------
@@ -149,7 +149,7 @@ def test_un_etag_distinto_dispara_analisis(contexto, monkeypatch):
     db.commit()
 
     monkeypatch.setattr(monitor_service, "fetch_url_fingerprint", lambda *_: 'W/"xyz"')
-    assert check_monitor(db, monitor) == "la pagina ha cambiado"
+    assert check_monitor(db, monitor) == "la página ha cambiado"
 
 
 def test_sin_etag_se_cae_a_revision_periodica(contexto, monkeypatch):
@@ -161,7 +161,7 @@ def test_sin_etag_se_cae_a_revision_periodica(contexto, monkeypatch):
     db.commit()
 
     monkeypatch.setattr(monitor_service, "fetch_url_fingerprint", lambda *_: None)
-    assert check_monitor(db, monitor) == "revision periodica"
+    assert check_monitor(db, monitor) == "revisión periódica"
 
 
 # --------------------------------------------------------------------------
