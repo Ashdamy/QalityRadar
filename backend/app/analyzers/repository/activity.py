@@ -117,12 +117,12 @@ class ActivityAnalyzer:
         headers = {"Accept": "application/vnd.github+json"}
         if self._token:
             headers["Authorization"] = f"Bearer {self._token}"
+        direccion = f"{GITHUB_API_BASE}/repos/{self._full_name}"
         try:
-            respuesta = httpx.get(
-                f"{GITHUB_API_BASE}/repos/{self._full_name}",
-                headers=headers,
-                timeout=REQUEST_TIMEOUT_SECONDS,
-            )
+            respuesta = httpx.get(direccion, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
+            if respuesta.status_code == 401 and headers.pop("Authorization", None):
+                # Token revocado: el repositorio es publico y se puede leer sin el.
+                respuesta = httpx.get(direccion, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
         except httpx.RequestError:
             return None, "no se pudo contactar con GitHub"
         if respuesta.status_code == 404:

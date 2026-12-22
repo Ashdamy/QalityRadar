@@ -5,6 +5,7 @@ directorio se monta en solo lectura.
 
 import re
 import subprocess
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,7 +38,7 @@ class SandboxResult:
     timed_out: bool
 
 
-def build_docker_command(image: str, command: list[str], repo_dir: Path) -> list[str]:
+def build_docker_command(image: str, command: list[str], repo_dir: Path, name: str | None = None) -> list[str]:
     if image.startswith("-") or not _IMAGE_PATTERN.match(image):
         raise ValueError(f"nombre de imagen no válido: {image!r}")
     if not all(isinstance(part, str) for part in command):
@@ -49,6 +50,7 @@ def build_docker_command(image: str, command: list[str], repo_dir: Path) -> list
     return [
         "docker", "run",
         *SANDBOX_FLAGS,
+        *(["--name", name] if name else []),
         "--volume", f"{repo_dir.resolve()}:{WORKDIR_IN_CONTAINER}:ro",
         "--workdir", WORKDIR_IN_CONTAINER,
         # tmpfs para que las herramientas puedan escribir temporales pese al
@@ -62,13 +64,22 @@ def build_docker_command(image: str, command: list[str], repo_dir: Path) -> list
     ]
 
 
+def _kill_container(name: str) -> None:
+    """`--rm` no basta: al morir el cliente de docker, el contenedor sigue vivo."""
+    try:
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def run_in_sandbox(
     image: str,
     command: list[str],
     repo_dir: Path,
     timeout_seconds: int = 600,
 ) -> SandboxResult:
-    docker_command = build_docker_command(image, command, repo_dir)
+    name = f"qr-analisis-{uuid.uuid4().hex[:12]}"
+    docker_command = build_docker_command(image, command, repo_dir, name)
     try:
         completed = subprocess.run(
             docker_command,
@@ -79,12 +90,17 @@ def run_in_sandbox(
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
+        _kill_container(name)
         return SandboxResult(
             stdout=exc.stdout or "",
             stderr=exc.stderr or "",
             exit_code=-1,
             timed_out=True,
         )
+    except BaseException:
+        # El aviso de tiempo de Celery llega como excepcion en mitad del run.
+        _kill_container(name)
+        raise
     return SandboxResult(
         stdout=completed.stdout,
         stderr=completed.stderr,

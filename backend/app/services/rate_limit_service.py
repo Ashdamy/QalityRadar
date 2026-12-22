@@ -50,7 +50,7 @@ _MONITOR_RUNNING_KEY = "ratelimit:monitor:running:{user_id}"
 # 512 MB, asi que treinta a la vez son quince gigas y el servidor se cae.
 #
 # Aqui no se protege al usuario del sistema, sino al sistema de sus usuarios.
-MAX_GLOBAL_CONCURRENT = 6
+MAX_GLOBAL_CONCURRENT = get_settings().max_global_concurrent
 _GLOBAL_RUNNING_KEY = "ratelimit:global:running"
 
 # Registros por hora desde una misma IP. Como los limites de uso son por
@@ -84,7 +84,8 @@ _LOGIN_IP_KEY = "ratelimit:login:ip:{ip}"
 
 # Si un analisis muere sin avisar, su marca de "en curso" caducaria sola en
 # vez de bloquear la cuenta para siempre.
-_RUNNING_TTL = 2400
+RUNNING_TTL_SECONDS = 2400
+_RUNNING_TTL = RUNNING_TTL_SECONDS
 
 
 class RateLimitExceeded(Exception):
@@ -149,6 +150,41 @@ def _reservar(
     cliente.zremrangebyscore(en_curso, 0, ahora - _RUNNING_TTL)
     cliente.zremrangebyscore(_GLOBAL_RUNNING_KEY, 0, ahora - _RUNNING_TTL)
 
+    # Contar y apuntarse tienen que ser una sola operacion: si no, varias
+    # peticiones a la vez cuentan lo mismo, ven sitio y entran todas. Con WATCH,
+    # si otra se apunta entre medias, Redis rechaza la escritura y se recuenta.
+    cliente.transaction(
+        lambda tuberia: _comprobar_y_apuntar(
+            tuberia,
+            reservation,
+            ahora=ahora,
+            historial=historial,
+            en_curso=en_curso,
+            max_hora=max_hora,
+            max_dia=max_dia,
+            max_simultaneos=max_simultaneos,
+            sufijo=sufijo,
+            contar=contar,
+        ),
+        historial,
+        en_curso,
+        _GLOBAL_RUNNING_KEY,
+    )
+
+
+def _comprobar_y_apuntar(
+    cliente: redis.client.Pipeline,
+    reservation: str,
+    *,
+    ahora: float,
+    historial: str,
+    en_curso: str,
+    max_hora: int,
+    max_dia: int,
+    max_simultaneos: int,
+    sufijo: str,
+    contar: bool,
+) -> None:
     # El tope de la maquina se mira primero: da igual que al usuario le queden
     # analisis si no hay memoria para atenderlos.
     if cliente.zcard(_GLOBAL_RUNNING_KEY) >= MAX_GLOBAL_CONCURRENT:
@@ -184,6 +220,8 @@ def _reservar(
             max(1, espera),
         )
 
+    # A partir de aqui las ordenes se acumulan y se aplican todas o ninguna.
+    cliente.multi()
     if contar:
         cliente.zadd(historial, {reservation: ahora})
         cliente.expire(historial, DAY_SECONDS)
@@ -225,6 +263,12 @@ def release(user_id: uuid.UUID, reservation: str) -> None:
         cliente.zrem(_GLOBAL_RUNNING_KEY, reservation)
     except Exception:  # noqa: BLE001
         pass
+
+
+def has_reservation(reservation: str) -> bool:
+    """Si un analisis sigue teniendo su hueco: esta en cola o en marcha."""
+    apuntado = _client().zscore(_GLOBAL_RUNNING_KEY, reservation)
+    return apuntado is not None and apuntado > time.time() - _RUNNING_TTL
 
 
 def current_usage(user_id: uuid.UUID) -> dict:

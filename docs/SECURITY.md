@@ -304,7 +304,9 @@ Se cuentan **solo los fallos**, y por dos claves a la vez porque frenan ataques 
 - **Entrar bien borra el contador de la cuenta, no el de la IP.** Si borrara el de la IP, cualquiera con una cuenta propia podría entrar en la suya entre tandas y seguir probando sin límite contra las demás.
 - **El email no se guarda en claro como clave de Redis**, sino su SHA-256: quien lea el Redis no se lleva el listado de correos que han intentado entrar.
 
-`MAX_GLOBAL_CONCURRENT = 6` está calibrado para una máquina de 4 GB. **En una más pequeña hay que bajarlo.**
+`MAX_GLOBAL_CONCURRENT` vale 6 por defecto, calibrado para una máquina de 4 GB, y se cambia en `backend/.env`. **En una más pequeña hay que bajarlo.**
+
+Comprobar el límite y tomar el hueco son una sola operación en Redis (`WATCH`/`MULTI`): por separado, varias peticiones a la vez veían sitio y entraban todas.
 
 ---
 

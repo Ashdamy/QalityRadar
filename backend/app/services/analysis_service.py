@@ -8,6 +8,7 @@ quedan metricas y hallazgos, nunca codigo fuente.
 import uuid
 from datetime import datetime, timezone
 
+from celery.exceptions import SoftTimeLimitExceeded
 from sqlalchemy.orm import Session
 
 from app.analyzers.base import AnalyzerResult, FindingData
@@ -24,11 +25,13 @@ from app.analyzers.repository.security_basics import SecurityBasicsAnalyzer
 from app.analyzers.repository.structure import StructureAnalyzer
 from app.analyzers.repository.tests_analyzer import TestsAnalyzer
 from app.core.database import SessionLocal
+from app.utils.crypto import decrypt_token
 from app.utils.url_validation import UnsafeUrlError
 from app.services.notification_service import persist_notifications
 from app.services.rate_limit_service import release
 from app.models.analysis import Analysis, Dimension, Finding
 from app.models.repository import Repository
+from app.models.user import User
 from app.core.config import get_settings
 from app.services.comparison_service import compare_analyses, find_previous_analysis
 from app.services.summary_service import build_analysis_summary
@@ -57,14 +60,14 @@ ANALYZERS = (
 
 
 def _sigue_vivo(db: Session, analysis: Analysis) -> bool:
-    """False si el usuario cancelo mientras esto corria.
+    """False si el usuario cancelo, o se dio por colgado, mientras esto corria.
 
     Se mira en la base y no en el objeto en memoria porque quien cancela es
     otro proceso: la peticion HTTP toca su propia sesion, y aqui hace falta
     volver a leer para enterarse.
     """
     db.refresh(analysis)
-    return analysis.status != "cancelled"
+    return analysis.status not in ("cancelled", "timeout")
 
 
 def _analizar_lo_que_se_pueda(repo_dir, analizadores) -> list[AnalyzerResult]:
@@ -84,6 +87,9 @@ def _analizar_lo_que_se_pueda(repo_dir, analizadores) -> list[AnalyzerResult]:
     for analizador in analizadores:
         try:
             resultados.append(analizador.analyze(repo_dir))
+        except SoftTimeLimitExceeded:
+            # No es un fallo del analizador: se acabo el tiempo del analisis.
+            raise
         except Exception:  # noqa: BLE001 - uno que falle no puede parar al resto
             continue
     return resultados
@@ -126,8 +132,10 @@ def run_repository_analysis(analysis_id: str) -> None:
                     # La actividad no esta en un clon superficial: se consulta a
                     # GitHub, y por eso este analizador necesita el nombre del
                     # repositorio y se construye aqui.
-                    [*ANALYZERS, ActivityAnalyzer(repository.full_name)],
+                    [*ANALYZERS, ActivityAnalyzer(repository.full_name, _token_de(db, repository))],
                 )
+        except SoftTimeLimitExceeded:
+            raise
         except Exception as exc:  # noqa: BLE001 - se guarda un mensaje seguro
             _mark_failed(db, analysis, _safe_error_message(exc))
             return
@@ -218,6 +226,13 @@ def run_repository_analysis(analysis_id: str) -> None:
                 db.rollback()
 
         _avisar_de_cambios(db, analysis)
+    except SoftTimeLimitExceeded:
+        _cerrar_si_sigue_en_marcha(db, analysis_id, "timeout", _MENSAJE_SIN_TIEMPO)
+    except Exception as exc:  # noqa: BLE001
+        # Sin esto, un fallo al puntuar o al guardar deja el analisis en marcha
+        # para siempre. Se cierra y se deja que Celery registre la traza.
+        _cerrar_si_sigue_en_marcha(db, analysis_id, "failed", _safe_error_message(exc))
+        raise
     finally:
         # Se libera el hueco de analisis simultaneos pase lo que pase: si no,
         # un fallo dejaria la cuenta bloqueada hasta que caducara el TTL.
@@ -237,8 +252,29 @@ def _merge_by_dimension(
     return merged
 
 
-def _mark_failed(db: Session, analysis: Analysis, message: str) -> None:
-    analysis.status = "failed"
+def _token_de(db: Session, repository: Repository) -> str | None:
+    """El token de GitHub del dueno, si tiene uno que se pueda leer.
+
+    Sin token GitHub admite 60 peticiones por hora para todo el servidor.
+    """
+    user = db.get(User, repository.user_id)
+    if user is None or user.github_access_token_encrypted is None:
+        return None
+    try:
+        return decrypt_token(user.github_access_token_encrypted)
+    except Exception:  # noqa: BLE001 - clave de cifrado cambiada: se sigue sin el
+        return None
+
+
+def _cerrar_si_sigue_en_marcha(db: Session, analysis_id: str, status: str, message: str) -> None:
+    db.rollback()
+    analysis = db.get(Analysis, uuid.UUID(analysis_id))
+    if analysis is not None and analysis.status in ("pending", "cloning", "running", "scoring"):
+        _mark_failed(db, analysis, message, status)
+
+
+def _mark_failed(db: Session, analysis: Analysis, message: str, status: str = "failed") -> None:
+    analysis.status = status
     analysis.error_message = message
     analysis.completed_at = datetime.now(timezone.utc)
     db.commit()
@@ -249,6 +285,7 @@ def _mark_failed(db: Session, analysis: Analysis, message: str) -> None:
 _ERRORES_CON_MENSAJE_PROPIO = (ErrorDeClonado, UnsafeUrlError, ValueError)
 
 _MENSAJE_GENERICO = "el análisis falló por un error inesperado"
+_MENSAJE_SIN_TIEMPO = "El análisis llegó al tiempo máximo. A veces basta con volver a intentarlo."
 
 
 def _safe_error_message(exc: Exception) -> str:
