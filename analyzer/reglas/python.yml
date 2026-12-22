@@ -1,0 +1,528 @@
+rules:
+  - id: py-sqli
+    languages: [python]
+    severity: ERROR
+    message: La consulta SQL se arma con datos que llegan de la petición del usuario. Un atacante podría cambiar la consulta para leer o modificar información que no le corresponde; usa consultas parametrizadas.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      # Solo lo que escribe quien hace la peticion: `request.user` o
+      # `request.path` no lo son.
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$X
+              - pattern: request.$X
+              - pattern: self.request.$X
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(args|form|json|values|cookies|headers|data|get_json|get_data|GET|POST|COOKIES|body|query_params|path_params)$
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?is)^((.*[^\w])?(query|objects|cache|redis|db|tx|conn|pool|session|client|repo)[.](get|pop)$|(?!(.*[^\w])?(strip|lstrip|rstrip|lower|upper|replace|format|join|split|encode|decode|str|bytes|get|getlist|pop|get_json|get_data|json|body|form|read|b64decode|loads|unquote|BytesIO|Path|dict|list|execute|executemany|extra|raw|text)$))
+      - pattern: int(...)
+      - pattern: float(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.execute($Q, ...)
+              - pattern: $DB.executemany($Q, ...)
+              - pattern: $M.raw($Q, ...)
+              - pattern: sqlalchemy.text($Q, ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $M.extra(..., where=$W, ...)
+          - focus-metavariable: $W
+    metadata:
+      certeza: alta
+      grupo: inyeccion-sql
+      cwe: CWE-89
+
+  - id: py-command-injection
+    languages: [python]
+    severity: ERROR
+    message: Se ejecuta un comando del sistema con datos de la petición del usuario. Un atacante podría ejecutar comandos arbitrarios en el servidor; evita shell=True y pasa los datos como argumentos de una lista.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      # Solo lo que escribe quien hace la peticion: `request.user` o
+      # `request.path` no lo son.
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$X
+              - pattern: request.$X
+              - pattern: self.request.$X
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(args|form|json|values|cookies|headers|data|get_json|get_data|GET|POST|COOKIES|body|query_params|path_params)$
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?is)^((.*[^\w])?(query|objects|cache|redis|db|tx|conn|pool|session|client|repo)[.](get|pop)$|(?!(.*[^\w])?(strip|lstrip|rstrip|lower|upper|replace|format|join|split|encode|decode|str|bytes|get|getlist|pop|get_json|get_data|json|body|form|read|b64decode|loads|unquote|BytesIO|Path|dict|list|Popen|call|check_call|check_output|getoutput|getstatusoutput|popen|run|system)$))
+      - pattern: int(...)
+      - pattern: float(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: subprocess.run($CMD, ..., shell=True, ...)
+              - pattern: subprocess.call($CMD, ..., shell=True, ...)
+              - pattern: subprocess.check_call($CMD, ..., shell=True, ...)
+              - pattern: subprocess.check_output($CMD, ..., shell=True, ...)
+              - pattern: subprocess.Popen($CMD, ..., shell=True, ...)
+              - pattern: os.system($CMD, ...)
+              - pattern: os.popen($CMD, ...)
+              - pattern: subprocess.getoutput($CMD, ...)
+              - pattern: subprocess.getstatusoutput($CMD, ...)
+          - focus-metavariable: $CMD
+    metadata:
+      certeza: alta
+      grupo: inyeccion-comandos
+      cwe: CWE-78
+
+  - id: py-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: Se evalúa o ejecuta código construido con datos de la petición del usuario. Un atacante podría ejecutar cualquier instrucción Python en el servidor; no uses eval ni exec con datos externos.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      # Solo lo que escribe quien hace la peticion: `request.user` o
+      # `request.path` no lo son.
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$X
+              - pattern: request.$X
+              - pattern: self.request.$X
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(args|form|json|values|cookies|headers|data|get_json|get_data|GET|POST|COOKIES|body|query_params|path_params)$
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?is)^((.*[^\w])?(query|objects|cache|redis|db|tx|conn|pool|session|client|repo)[.](get|pop)$|(?!(.*[^\w])?(strip|lstrip|rstrip|lower|upper|replace|format|join|split|encode|decode|str|bytes|get|getlist|pop|get_json|get_data|json|body|form|read|b64decode|loads|unquote|BytesIO|Path|dict|list|eval|exec)$))
+      - pattern: int(...)
+      - pattern: float(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($X, ...)
+              - pattern: exec($X, ...)
+              - pattern: builtins.eval($X, ...)
+              - pattern: builtins.exec($X, ...)
+          - focus-metavariable: $X
+    metadata:
+      certeza: alta
+      grupo: ejecucion-codigo
+      cwe: CWE-95
+
+  - id: py-deserialization
+    languages: [python]
+    severity: ERROR
+    message: Se deserializan datos de la petición del usuario con un formato que permite reconstruir objetos arbitrarios. Un atacante podría provocar la ejecución de código en el servidor; usa formatos seguros como JSON o YAML con SafeLoader.
+    mode: taint
+    pattern-sources:
+      # Solo lo que escribe quien hace la peticion: `request.user` o
+      # `request.path` no lo son.
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$X
+              - pattern: request.$X
+              - pattern: self.request.$X
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(args|form|json|values|cookies|headers|data|get_json|get_data|GET|POST|COOKIES|body|query_params|path_params)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: pickle.load($D, ...)
+              - pattern: pickle.loads($D, ...)
+              - pattern: marshal.load($D, ...)
+              - pattern: marshal.loads($D, ...)
+          - focus-metavariable: $D
+      - patterns:
+          - pattern: yaml.load($D, ...)
+          - pattern-not: yaml.load($D, ..., Loader=yaml.SafeLoader, ...)
+          - pattern-not: yaml.load($D, ..., Loader=yaml.CSafeLoader, ...)
+          - pattern-not: yaml.load($D, ..., Loader=SafeLoader, ...)
+          - pattern-not: yaml.load($D, yaml.SafeLoader, ...)
+          - focus-metavariable: $D
+    metadata:
+      certeza: alta
+      grupo: deserializacion
+      cwe: CWE-502
+
+  - id: py-path-traversal
+    languages: [python]
+    severity: ERROR
+    message: Se abre o se envía un archivo usando una ruta que viene de la petición del usuario. Un atacante podría leer archivos del servidor fuera de la carpeta prevista; valida la ruta o usa solo el nombre del archivo.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      # Solo lo que escribe quien hace la peticion: `request.user` o
+      # `request.path` no lo son.
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$X
+              - pattern: request.$X
+              - pattern: self.request.$X
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(args|form|json|values|cookies|headers|data|get_json|get_data|GET|POST|COOKIES|body|query_params|path_params)$
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?is)^((.*[^\w])?(query|objects|cache|redis|db|tx|conn|pool|session|client|repo)[.](get|pop)$|(?!(.*[^\w])?(strip|lstrip|rstrip|lower|upper|replace|format|join|split|encode|decode|str|bytes|get|getlist|pop|get_json|get_data|json|body|form|read|b64decode|loads|unquote|BytesIO|Path|dict|list|open|send_file)$))
+      - pattern: os.path.basename(...)
+      - pattern: secure_filename(...)
+      - pattern: werkzeug.utils.secure_filename(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($P, ...)
+              - pattern: io.open($P, ...)
+              - pattern: os.open($P, ...)
+              - pattern: send_file($P, ...)
+              - pattern: flask.send_file($P, ...)
+          - focus-metavariable: $P
+    metadata:
+      certeza: alta
+      grupo: ruta-de-archivo
+      cwe: CWE-22
+
+  - id: py-xss-render-template
+    languages: [python]
+    severity: ERROR
+    message: Se construye una plantilla HTML con datos de la petición del usuario. Un atacante podría inyectar código en la página y afectar a otros usuarios; pasa los datos como variables separadas a una plantilla fija.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      # Solo lo que escribe quien hace la peticion: `request.user` o
+      # `request.path` no lo son.
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$X
+              - pattern: request.$X
+              - pattern: self.request.$X
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(args|form|json|values|cookies|headers|data|get_json|get_data|GET|POST|COOKIES|body|query_params|path_params)$
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?is)^((.*[^\w])?(query|objects|cache|redis|db|tx|conn|pool|session|client|repo)[.](get|pop)$|(?!(.*[^\w])?(strip|lstrip|rstrip|lower|upper|replace|format|join|split|encode|decode|str|bytes|get|getlist|pop|get_json|get_data|json|body|form|read|b64decode|loads|unquote|BytesIO|Path|dict|list|render_template_string)$))
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: render_template_string($S, ...)
+              - pattern: flask.render_template_string($S, ...)
+          - focus-metavariable: $S
+    metadata:
+      certeza: alta
+      grupo: xss
+      cwe: CWE-79
+
+  - id: py-xss-mark-safe
+    languages: [python]
+    severity: ERROR
+    message: Se marca como HTML seguro un contenido que viene de la petición del usuario. Un atacante podría inyectar código en la página y afectar a otros usuarios; escapa el contenido antes de marcarlo como seguro.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      # Solo lo que escribe quien hace la peticion: `request.user` o
+      # `request.path` no lo son.
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$X
+              - pattern: request.$X
+              - pattern: self.request.$X
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(args|form|json|values|cookies|headers|data|get_json|get_data|GET|POST|COOKIES|body|query_params|path_params)$
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?is)^((.*[^\w])?(query|objects|cache|redis|db|tx|conn|pool|session|client|repo)[.](get|pop)$|(?!(.*[^\w])?(strip|lstrip|rstrip|lower|upper|replace|format|join|split|encode|decode|str|bytes|get|getlist|pop|get_json|get_data|json|body|form|read|b64decode|loads|unquote|BytesIO|Path|dict|list|\w*mark_safe)$))
+      - pattern: escape(...)
+      - pattern: html.escape(...)
+      - pattern: django.utils.html.escape(...)
+      - pattern: conditional_escape(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: mark_safe($S, ...)
+              - pattern: $M.mark_safe($S, ...)
+          - focus-metavariable: $S
+    metadata:
+      certeza: alta
+      grupo: xss
+      cwe: CWE-79
+
+  - id: py-ssrf
+    languages: [python]
+    severity: ERROR
+    message: El servidor hace una petición HTTP a una dirección que viene de la petición del usuario. Un atacante podría usar esta función para acceder a recursos internos de la red; valida la dirección contra una lista de destinos permitidos.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      # Solo lo que escribe quien hace la peticion: `request.user` o
+      # `request.path` no lo son.
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$X
+              - pattern: request.$X
+              - pattern: self.request.$X
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(args|form|json|values|cookies|headers|data|get_json|get_data|GET|POST|COOKIES|body|query_params|path_params)$
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(strip|lstrip|rstrip|lower|upper|replace|format|join|split|encode|decode|str|bytes|get|getlist|pop|get_json|get_data|json|body|form|read|b64decode|loads|unquote|BytesIO|Path|dict|list|delete|head|patch|post|put|request|urlopen)$)
+      - pattern: int(...)
+      - pattern: float(...)
+      # Con el principio fijo, el destino ya no lo elige quien hace la peticion.
+      - patterns:
+          - pattern-either:
+              - pattern: $A + $B
+              - pattern: $A % $B
+              - pattern: $A.format(...)
+          - pattern-not: request.$C + $B
+          - pattern-not: request.$C[...] + $B
+          - pattern-not: request.$C.get(...) + $B
+          - pattern-not: flask.request.$C + $B
+          - pattern-not: flask.request.$C[...] + $B
+          - pattern-not: flask.request.$C.get(...) + $B
+      - pattern-regex: '\b[fF][rR]?"(?!\{\s*(flask\.)?request\.)[^"]*"'
+      - pattern: url_for(...)
+      - pattern: reverse(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: requests.get($U, ...)
+              - pattern: requests.post($U, ...)
+              - pattern: requests.put($U, ...)
+              - pattern: requests.delete($U, ...)
+              - pattern: requests.head($U, ...)
+              - pattern: requests.patch($U, ...)
+              - pattern: requests.request($M, $U, ...)
+              - pattern: httpx.get($U, ...)
+              - pattern: httpx.post($U, ...)
+              - pattern: httpx.put($U, ...)
+              - pattern: httpx.delete($U, ...)
+              - pattern: httpx.head($U, ...)
+              - pattern: httpx.patch($U, ...)
+              - pattern: httpx.request($M, $U, ...)
+              - pattern: urllib.request.urlopen($U, ...)
+              - pattern: urlopen($U, ...)
+              - pattern: urllib.urlopen($U, ...)
+          - focus-metavariable: $U
+    metadata:
+      certeza: alta
+      grupo: ssrf
+      cwe: CWE-918
+
+  - id: py-open-redirect
+    languages: [python]
+    severity: WARNING
+    message: Se redirige al usuario a una dirección que viene de la petición. Un atacante podría usar tu sitio para llevar a las víctimas a páginas falsas; acepta solo direcciones locales o de una lista permitida.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      # Solo lo que escribe quien hace la peticion: `request.user` o
+      # `request.path` no lo son.
+      - patterns:
+          - pattern-either:
+              - pattern: flask.request.$X
+              - pattern: request.$X
+              - pattern: self.request.$X
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^(args|form|json|values|cookies|headers|data|get_json|get_data|GET|POST|COOKIES|body|query_params|path_params)$
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?is)^((.*[^\w])?(query|objects|cache|redis|db|tx|conn|pool|session|client|repo)[.](get|pop)$|(?!(.*[^\w])?(strip|lstrip|rstrip|lower|upper|replace|format|join|split|encode|decode|str|bytes|get|getlist|pop|get_json|get_data|json|body|form|read|b64decode|loads|unquote|BytesIO|Path|dict|list|HttpResponseRedirect|\w*redirect)$))
+      # Con el principio fijo, el destino ya no lo elige quien hace la peticion.
+      - patterns:
+          - pattern-either:
+              - pattern: $A + $B
+              - pattern: $A % $B
+              - pattern: $A.format(...)
+          - pattern-not: request.$C + $B
+          - pattern-not: request.$C[...] + $B
+          - pattern-not: request.$C.get(...) + $B
+          - pattern-not: flask.request.$C + $B
+          - pattern-not: flask.request.$C[...] + $B
+          - pattern-not: flask.request.$C.get(...) + $B
+      - pattern-regex: '\b[fF][rR]?"(?!\{\s*(flask\.)?request\.)[^"]*"'
+      - pattern: url_for(...)
+      - pattern: reverse(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: redirect($U, ...)
+              - pattern: flask.redirect($U, ...)
+              - pattern: django.shortcuts.redirect($U, ...)
+              - pattern: HttpResponseRedirect($U, ...)
+              - pattern: django.http.HttpResponseRedirect($U, ...)
+          - focus-metavariable: $U
+    metadata:
+      certeza: alta
+      grupo: redireccion-abierta
+      cwe: CWE-601
+
+  - id: py-weak-password-hash
+    languages: [python]
+    severity: WARNING
+    message: Se usa MD5 o SHA1 para proteger una contraseña. Estos algoritmos son demasiado rápidos y se pueden romper con fuerza bruta; usa bcrypt, scrypt o Argon2.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: hashlib.md5($X, ...)
+                  - pattern: hashlib.sha1($X, ...)
+              - metavariable-regex:
+                  metavariable: $X
+                  regex: (?i).*(pass|pwd|clave|contras).*
+          - patterns:
+              - pattern-either:
+                  - pattern: hashlib.new("md5", $X, ...)
+                  - pattern: hashlib.new("sha1", $X, ...)
+              - metavariable-regex:
+                  metavariable: $X
+                  regex: (?i).*(pass|pwd|clave|contras).*
+    metadata:
+      certeza: media
+      grupo: criptografia-debil
+      cwe: CWE-328
+
+  - id: py-tls-verify-false
+    languages: [python]
+    severity: WARNING
+    message: Se desactiva la verificación del certificado TLS en una petición saliente. Un atacante en la red podría interceptar o modificar la conexión; deja la verificación activa o configura el certificado correcto.
+    patterns:
+      - pattern: $O.$M(..., verify=False, ...)
+      # `jwt.decode(verify=False)` no habla de certificados.
+      - metavariable-regex:
+          metavariable: $M
+          regex: ^(get|post|put|patch|delete|head|options|request|stream|Client|AsyncClient)$
+    metadata:
+      certeza: media
+      grupo: tls-desactivado
+      cwe: CWE-295
+
+  - id: py-debug-enabled
+    languages: [python]
+    severity: WARNING
+    message: La aplicación está configurada en modo de depuración. En producción esto puede mostrar información interna y, en Flask, permitir ejecución remota de código; desactiva la depuración en los entornos publicados.
+    pattern-either:
+      - pattern: $APP.run(..., debug=True, ...)
+      - pattern: $APP.debug = True
+      - pattern: DEBUG = True
+    metadata:
+      certeza: media
+      grupo: configuracion-insegura
+      cwe: CWE-489
+
+  - id: py-jwt-insecure
+    languages: [python]
+    severity: ERROR
+    message: Se verifica un token JWT aceptando el algoritmo "none" o desactivando la comprobación de la firma. Un atacante podría fabricar tokens válidos y hacerse pasar por otro usuario; exige un algoritmo concreto y verifica siempre la firma.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: jwt.decode($T, ..., algorithms=[..., "none", ...], ...)
+              - pattern: jwt.decode($T, ..., algorithms="none", ...)
+              - pattern: jwt.verify($T, ..., algorithms=[..., "none", ...], ...)
+          - focus-metavariable: $T
+      - patterns:
+          - pattern-either:
+              - pattern: jwt.decode($T, ..., verify=False, ...)
+              - pattern: 'jwt.decode($T, ..., options={"verify_signature": False}, ...)'
+              - pattern: 'jwt.decode($T, ..., options={..., "verify_signature": False, ...}, ...)'
+              - pattern: 'jwt.verify($T, ..., options={"verify_signature": False}, ...)'
+              - pattern: 'jwt.verify($T, ..., options={..., "verify_signature": False, ...}, ...)'
+          - focus-metavariable: $T
+    metadata:
+      certeza: media
+      grupo: configuracion-insegura
+      cwe: CWE-347
+
+  - id: py-yaml-unsafe-load
+    languages: [python]
+    severity: WARNING
+    message: Se lee un YAML con un cargador que puede crear cualquier objeto de Python. Si el archivo viene de fuera, puede ejecutar código; usa yaml.safe_load.
+    patterns:
+      - pattern-either:
+          - pattern: yaml.load($X)
+          - pattern: yaml.load($X, Loader=yaml.Loader)
+          - pattern: yaml.load($X, Loader=yaml.UnsafeLoader)
+          - pattern: yaml.unsafe_load($X)
+    metadata:
+      certeza: media
+      grupo: deserializacion
+      cwe: CWE-502

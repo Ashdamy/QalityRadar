@@ -1,0 +1,306 @@
+rules:
+  - id: php-sqli-concat
+    languages: [php]
+    severity: ERROR
+    message: La consulta SQL se arma juntando datos de la petición. Una persona atacante podría cambiar la consulta y leer o modificar datos que no le corresponden.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $_GET[...]
+      - pattern: $_POST[...]
+      - pattern: $_REQUEST[...]
+      - pattern: $_COOKIE[...]
+    pattern-sinks:
+      - patterns:
+          - pattern: mysqli_query($CONN, $Q)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: mysql_query($Q, ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $DB->query($Q)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $DB->exec($Q)
+          - focus-metavariable: $Q
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|stripslashes|str_replace|sprintf|implode|explode|strtolower|strtoupper|substr|urldecode|base64_decode|html_entity_decode|array_key_exists|exec|mysql_query|mysqli_query|query)$)
+      - pattern: intval(...)
+      - pattern: (int) $X
+      - pattern: mysqli_real_escape_string(...)
+    metadata:
+      certeza: alta
+      grupo: inyeccion-sql
+      cwe: CWE-89
+
+  - id: php-command-injection
+    languages: [php]
+    severity: ERROR
+    message: Se ejecuta un comando del sistema usando datos de la petición. Una persona atacante podría ejecutar órdenes en el servidor.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $_GET[...]
+      - pattern: $_POST[...]
+      - pattern: $_REQUEST[...]
+      - pattern: $_COOKIE[...]
+    pattern-sinks:
+      - pattern: exec(...)
+      - pattern: shell_exec(...)
+      - pattern: system(...)
+      - pattern: passthru(...)
+      - pattern: popen(...)
+      - pattern: proc_open(...)
+      - pattern: "`...`"
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|stripslashes|str_replace|sprintf|implode|explode|strtolower|strtoupper|substr|urldecode|base64_decode|html_entity_decode|array_key_exists|exec|passthru|popen|proc_open|shell_exec|system)$)
+      - pattern: escapeshellarg(...)
+      - pattern: escapeshellcmd(...)
+      - pattern: intval(...)
+      - pattern: (int) $X
+    metadata:
+      certeza: alta
+      grupo: inyeccion-comandos
+      cwe: CWE-78
+
+  - id: php-eval-injection
+    languages: [php]
+    severity: ERROR
+    message: Se ejecuta código dinámico con eval() usando datos de la petición. Una persona atacante podría hacer que el servidor ejecute código malicioso.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $_GET[...]
+      - pattern: $_POST[...]
+      - pattern: $_REQUEST[...]
+      - pattern: $_COOKIE[...]
+    pattern-sinks:
+      - pattern: eval(...)
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|stripslashes|str_replace|sprintf|implode|explode|strtolower|strtoupper|substr|urldecode|base64_decode|html_entity_decode|array_key_exists|eval)$)
+      - pattern: intval(...)
+      - pattern: (int) $X
+    metadata:
+      certeza: alta
+      grupo: ejecucion-codigo
+      cwe: CWE-94
+
+  - id: php-file-include
+    languages: [php]
+    severity: ERROR
+    message: Se incluye un archivo usando datos de la petición. Una persona atacante podría cargar archivos no previstos y ejecutar código o leer información sensible.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $_GET[...]
+      - pattern: $_POST[...]
+      - pattern: $_REQUEST[...]
+      - pattern: $_COOKIE[...]
+    pattern-sinks:
+      - pattern: include(...)
+      - pattern: include_once(...)
+      - pattern: require(...)
+      - pattern: require_once(...)
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|stripslashes|str_replace|sprintf|implode|explode|strtolower|strtoupper|substr|urldecode|base64_decode|html_entity_decode|array_key_exists|include|include_once|require|require_once)$)
+      - pattern: basename(...)
+      - pattern: intval(...)
+      - pattern: (int) $X
+    metadata:
+      certeza: alta
+      grupo: ruta-de-archivo
+      cwe: CWE-98
+
+  - id: php-xss-echo
+    languages: [php]
+    severity: WARNING
+    message: Se muestra en la página un dato de la petición sin limpiarlo. Una persona atacante podría insertar código que se ejecute en el navegador de otras personas.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $_GET[...]
+      - pattern: $_POST[...]
+      - pattern: $_REQUEST[...]
+      - pattern: $_COOKIE[...]
+    pattern-sinks:
+      - pattern: echo $X;
+      - pattern: print $X;
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|stripslashes|str_replace|sprintf|implode|explode|strtolower|strtoupper|substr|urldecode|base64_decode|html_entity_decode|array_key_exists|echo|print)$)
+      - pattern: htmlspecialchars(...)
+      - pattern: htmlentities(...)
+      - pattern: intval(...)
+      - pattern: (int) $X
+    metadata:
+      certeza: alta
+      grupo: xss
+      cwe: CWE-79
+
+  - id: php-unserialize
+    languages: [php]
+    severity: ERROR
+    message: Se deserializan datos que vienen de la petición. Una persona atacante podría manipular esos datos para alterar el comportamiento del programa o ejecutar acciones no deseadas.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $_GET[...]
+      - pattern: $_POST[...]
+      - pattern: $_REQUEST[...]
+      - pattern: $_COOKIE[...]
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|stripslashes|str_replace|sprintf|implode|explode|strtolower|strtoupper|substr|urldecode|base64_decode|html_entity_decode|array_key_exists|unserialize)$)
+    pattern-sinks:
+      - pattern: unserialize(...)
+    metadata:
+      certeza: alta
+      grupo: deserializacion
+      cwe: CWE-502
+
+  - id: php-open-redirect
+    languages: [php]
+    severity: WARNING
+    message: La redirección usa una dirección que viene de la petición. Una persona atacante podría enviar a los usuarios a un sitio malicioso haciéndose pasar por el suyo.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $_GET[...]
+      - pattern: $_POST[...]
+      - pattern: $_REQUEST[...]
+      - pattern: $_COOKIE[...]
+    pattern-sinks:
+      # Solo si el dato es el principio de la direccion: con una ruta fija
+      # delante, el sitio de destino no cambia.
+      - patterns:
+          - pattern: header($L . $URL, ...)
+          - metavariable-regex:
+              metavariable: $L
+              regex: (?i)^.?location:\s*.?$
+          - focus-metavariable: $URL
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|stripslashes|str_replace|sprintf|implode|explode|strtolower|strtoupper|substr|urldecode|base64_decode|html_entity_decode|array_key_exists|header)$)
+      - pattern: intval(...)
+      - pattern: (int) $X
+      - pattern: basename(...)
+    metadata:
+      certeza: alta
+      grupo: redireccion-abierta
+      cwe: CWE-601
+
+  - id: php-ssrf-file-get-contents
+    languages: [php]
+    severity: ERROR
+    message: Se hace una solicitud a una dirección que viene de la petición. Una persona atacante podría forzar al servidor a acceder a recursos internos o externos no previstos.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $_GET[...]
+      - pattern: $_POST[...]
+      - pattern: $_REQUEST[...]
+      - pattern: $_COOKIE[...]
+    pattern-sinks:
+      - pattern: file_get_contents(...)
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|stripslashes|str_replace|sprintf|implode|explode|strtolower|strtoupper|substr|urldecode|base64_decode|html_entity_decode|array_key_exists|file_get_contents)$)
+      - pattern: intval(...)
+      - pattern: (int) $X
+      - pattern: basename(...)
+    metadata:
+      certeza: alta
+      grupo: ssrf
+      cwe: CWE-918
+
+  - id: php-weak-hash-password
+    languages: [php]
+    severity: WARNING
+    message: Se usa md5 o sha1 para proteger una contraseña. Estos algoritmos son demasiado rápidos y fáciles de romper; para contraseñas conviene usar funciones diseñadas para ello, como password_hash().
+    patterns:
+      - pattern-either:
+          - pattern: md5($PASS)
+          - pattern: sha1($PASS)
+      - metavariable-regex:
+          metavariable: $PASS
+          regex: (?i).*(pass|pwd|clave|contrasena|contraseña|password).*
+    metadata:
+      certeza: media
+      grupo: criptografia-debil
+      cwe: CWE-327

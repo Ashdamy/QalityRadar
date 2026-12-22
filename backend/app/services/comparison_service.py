@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 # Una sola tabla de nombres para todo el producto; history.py la reexporta.
-from app.services.comprobaciones import esenciales_pendientes, lo_encontro
+from app.services.comprobaciones import pendientes_que_mueven_la_nota, lo_encontro
 from app.services.iso25010 import DIMENSION_LABELS
 from app.utils.texto import sin_tildes
 
@@ -62,7 +62,7 @@ def find_previous_analysis(db: Session, analysis: Analysis) -> Analysis | None:
 
 def pendientes_de(db: Session, analysis: Analysis) -> frozenset[str]:
     dimensiones = db.scalars(select(Dimension).where(Dimension.analysis_id == analysis.id)).all()
-    return esenciales_pendientes(analysis, dimensiones)
+    return pendientes_que_mueven_la_nota(analysis, dimensiones)
 
 
 def notas_comparables(db: Session, previous: Analysis, current: Analysis) -> bool:

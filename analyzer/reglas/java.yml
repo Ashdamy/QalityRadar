@@ -1,0 +1,159 @@
+rules:
+  - id: java-sqli-concat
+    languages: [java]
+    severity: ERROR
+    message: La consulta SQL se arma juntando datos de la petición. Una persona atacante podría cambiar la consulta y leer o modificar datos que no le corresponden.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: (HttpServletRequest $REQ).getParameter(...)
+      - pattern: (HttpServletRequest $REQ).getParameterValues(...)
+      - pattern: (HttpServletRequest $REQ).getHeader(...)
+      - pattern: (HttpServletRequest $REQ).getCookies(...)
+      # Parametros de texto de un controlador de Spring.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $T $M(..., @RequestParam(...) String $P, ...) { ... }
+              - pattern-inside: $T $M(..., @RequestParam String $P, ...) { ... }
+              - pattern-inside: $T $M(..., @PathVariable(...) String $P, ...) { ... }
+              - pattern-inside: $T $M(..., @PathVariable String $P, ...) { ... }
+          - pattern: $P
+    pattern-sinks:
+      - patterns:
+          - pattern: (Statement $ST).executeQuery($Q)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: (Statement $ST).execute($Q)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: (Statement $ST).executeUpdate($Q)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: (Connection $C).prepareStatement($Q)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: (JdbcTemplate $J).query($Q, ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: (JdbcTemplate $J).queryForObject($Q, ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: (JdbcTemplate $J).update($Q, ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: (EntityManager $EM).createNativeQuery($Q, ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: (EntityManager $EM).createNativeQuery($Q)
+          - focus-metavariable: $Q
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toLowerCase|toUpperCase|replace|concat|format|toString|append|valueOf|getParameter|getParameterValues|getHeader|getCookies|getValue|asList|createNativeQuery|execute|executeQuery|executeUpdate|prepareStatement|query|queryForObject|update)$)
+      - pattern: Integer.parseInt(...)
+      - pattern: Long.parseLong(...)
+    metadata:
+      certeza: alta
+      grupo: inyeccion-sql
+      cwe: CWE-89
+
+  - id: java-command-injection
+    languages: [java]
+    severity: ERROR
+    message: Se ejecuta un comando del sistema con datos que vienen de la petición. Una persona atacante podría ejecutar órdenes en el servidor.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: (HttpServletRequest $REQ).getParameter(...)
+      - pattern: (HttpServletRequest $REQ).getParameterValues(...)
+      - pattern: (HttpServletRequest $REQ).getHeader(...)
+      # Parametros de texto de un controlador de Spring.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: $T $M(..., @RequestParam(...) String $P, ...) { ... }
+              - pattern-inside: $T $M(..., @RequestParam String $P, ...) { ... }
+              - pattern-inside: $T $M(..., @PathVariable(...) String $P, ...) { ... }
+              - pattern-inside: $T $M(..., @PathVariable String $P, ...) { ... }
+          - pattern: $P
+    pattern-sinks:
+      - pattern: Runtime.getRuntime().exec(...)
+      - pattern: (Runtime $R).exec(...)
+      - pattern: new ProcessBuilder(...)
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toLowerCase|toUpperCase|replace|concat|format|toString|append|valueOf|getParameter|getParameterValues|getHeader|getCookies|getValue|asList|ProcessBuilder|exec|getRuntime)$)
+      - pattern: Integer.parseInt(...)
+      - pattern: Long.parseLong(...)
+    metadata:
+      certeza: alta
+      grupo: inyeccion-comandos
+      cwe: CWE-78
+
+  - id: java-insecure-deserialization
+    languages: [java]
+    severity: ERROR
+    message: Se deserializan datos sin validar su origen. Si una persona atacante controla esos datos, podría alterar el programa o ejecutar código no deseado.
+    mode: taint
+    pattern-sources:
+      - pattern: (HttpServletRequest $REQ).getInputStream()
+      - pattern: (HttpServletRequest $REQ).getParameter(...)
+    pattern-sinks:
+      - pattern: (ObjectInputStream $OIS).readObject()
+      - pattern: (ObjectInputStream $OIS).readUnshared()
+    metadata:
+      certeza: media
+      grupo: deserializacion
+      cwe: CWE-502
+
+  - id: java-weak-hash-password
+    languages: [java]
+    severity: WARNING
+    message: Se usa MD5 para calcular un resumen criptográfico. MD5 es débil; si se usa para contraseñas u otros datos sensibles, es fácil de romper. Para contraseñas conviene usar algoritmos pensados para ello, como bcrypt o PBKDF2.
+    patterns:
+      - pattern-either:
+          - pattern: MessageDigest.getInstance("MD5")
+          - pattern: MessageDigest.getInstance("md5")
+    metadata:
+      certeza: media
+      grupo: criptografia-debil
+      cwe: CWE-327
+
+  - id: java-insecure-hostname-verifier
+    languages: [java]
+    severity: WARNING
+    message: Se acepta cualquier nombre de host en la verificación TLS. Esto permite que una conexión se haga con un servidor impostor y que los datos viajen sin la protección esperada.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              new HostnameVerifier() {
+                ...
+                public boolean verify(String $H, SSLSession $S) {
+                  return true;
+                }
+                ...
+              }
+          - pattern: $C.setHostnameVerifier(($H, $S) -> true)
+          - pattern: $C.setDefaultHostnameVerifier(($H, $S) -> true)
+          - pattern: $C.hostnameVerifier(($H, $S) -> true)
+          - pattern: HostnameVerifier $V = ($H, $S) -> true;
+    metadata:
+      certeza: media
+      grupo: tls-desactivado
+      cwe: CWE-295

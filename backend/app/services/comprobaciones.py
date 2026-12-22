@@ -13,6 +13,7 @@ analisis antiguos.
 from dataclasses import dataclass
 
 from app.analyzers.base import AnalyzerResult
+from app.analyzers.repository.code_patterns import es_de_semgrep
 from app.services.scoring_service import REPOSITORY_WEIGHTS
 
 
@@ -30,9 +31,12 @@ class Comprobacion:
     esencial: bool = False
     # Solo entiende Python, JavaScript y TypeScript.
     lee_codigo: bool = False
+    # Con ella y sin ella salen notas distintas: no se pueden comparar.
+    mueve_la_nota: bool = False
 
 
 SECRETOS = "secrets_scan"
+FALLOS = "code_patterns"
 DEPENDENCIAS = "dependencies"
 
 COMPROBACIONES: tuple[Comprobacion, ...] = (
@@ -46,6 +50,9 @@ COMPROBACIONES: tuple[Comprobacion, ...] = (
     Comprobacion(SECRETOS, "security", "secret_scan_status", "Búsqueda de secretos", peso=2.0, esencial=True),
     Comprobacion(
         DEPENDENCIAS, "security", "vulnerability_scan_status", "Vulnerabilidades en las dependencias", esencial=True
+    ),
+    Comprobacion(
+        FALLOS, "security", "code_patterns_status", "Fallos de seguridad en el código", peso=2.0, mueve_la_nota=True
     ),
     Comprobacion("portability", "portability", "has_container_definition", "Instalación y configuración"),
     Comprobacion("cicd", "portability", "has_ci", "Integración continua"),
@@ -71,6 +78,8 @@ def _hecha(c: Comprobacion, metricas: dict) -> float:
         return 0.0
     if c.id == SECRETOS:
         return 1.0 if metricas.get("secret_scan_available") else 0.0
+    if c.id == FALLOS:
+        return 1.0 if metricas[c.huella] == "ok" else 0.0
     if c.id == DEPENDENCIAS:
         estado = str(metricas[c.huella])
         if estado in ("ok", "sin dependencias"):
@@ -95,7 +104,11 @@ def _detalle(c: Comprobacion, metricas: dict) -> str:
         if _hecha(c, metricas) == 0:
             return _DEPENDENCIAS_SIN_MIRAR
         return "Las dependencias solo se revisaron en parte, porque el repositorio no fija todas las versiones."
-    return f"{c.nombre}: esta comprobación falló y no se tuvo en cuenta."
+    if c.id == FALLOS:
+        if metricas.get(c.huella) == "sin lenguajes":
+            return "No buscamos fallos de seguridad en el código: está en lenguajes que aún no revisamos."
+        return "No se buscaron a fondo fallos de seguridad en el código, como inyecciones SQL."
+    return f"{c.nombre}: no se pudo comprobar y no se tuvo en cuenta."
 
 
 def sin_comprobar(metricas_por_dimension: dict[str, dict]) -> list[dict]:
@@ -148,22 +161,27 @@ def confianza_a_ensenar(analysis, dimensions) -> float | None:
     return confianza
 
 
-def esenciales_pendientes(analysis, dimensions) -> frozenset[str]:
-    """Que comprobaciones esenciales le faltan a un analisis guardado.
+def pendientes_que_mueven_la_nota(analysis, dimensions) -> frozenset[str]:
+    """Lo que le falta a un analisis guardado y habria cambiado su nota.
 
     Dos analisis a los que no les falta lo mismo no son comparables: un
     secreto que ayer se vio y hoy no se busco no esta resuelto, y la nota que
-    sube por eso no es una mejora.
+    sube por eso no es una mejora. Vale igual para un analisis anterior a que
+    se buscaran fallos con Semgrep.
     """
+    mueven = {c.id for c in COMPROBACIONES if c.mueve_la_nota}
+    faltan = sin_comprobar_de(analysis, dimensions)
     return frozenset(
-        f["id"].removeprefix("codigo:") for f in sin_comprobar_de(analysis, dimensions) if f["essential"]
+        f["id"].removeprefix("codigo:") for f in faltan if f["essential"] or f["id"].removeprefix("codigo:") in mueven
     )
 
 
 def lo_encontro(comprobacion: str, hallazgo) -> bool:
-    """Si un hallazgo guardado salio de esa comprobacion esencial."""
+    """Si un hallazgo guardado salio de esa comprobacion."""
     if comprobacion == DEPENDENCIAS:
         return hallazgo.type == "dependency"
+    if comprobacion == FALLOS:
+        return hallazgo.type == "security" and es_de_semgrep(hallazgo.title)
     titulo = hallazgo.title.lower()
     return hallazgo.type == "security" and (
         titulo.startswith("secreto expuesto") or "secretos expuestos" in titulo or "credenciales en archivos" in titulo

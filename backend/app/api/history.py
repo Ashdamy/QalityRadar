@@ -21,7 +21,7 @@ from app.schemas.analysis import (
     TimelineEntry,
 )
 from app.services.comparison_service import DIMENSION_LABELS, compare_analyses, notas_comparables
-from app.services.comprobaciones import esenciales_pendientes
+from app.services.comprobaciones import pendientes_que_mueven_la_nota
 from app.services.summary_service import build_summary
 
 router = APIRouter(prefix="/api", tags=["history"])
@@ -125,7 +125,7 @@ def _pendientes(db: Session, analyses: list[Analysis]) -> dict[uuid.UUID, frozen
     dimensiones: dict[uuid.UUID, list[Dimension]] = {a.id: [] for a in analyses}
     for d in db.scalars(select(Dimension).where(Dimension.analysis_id.in_(list(dimensiones)))):
         dimensiones[d.analysis_id].append(d)
-    return {a.id: esenciales_pendientes(a, dimensiones[a.id]) for a in analyses}
+    return {a.id: pendientes_que_mueven_la_nota(a, dimensiones[a.id]) for a in analyses}
 
 
 @router.get("/repositories/{repository_id}/timeline", response_model=list[TimelineEntry])

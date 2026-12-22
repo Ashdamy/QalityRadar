@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.analyzers.base import AnalyzerResult, FindingData
 from app.analyzers.repository.activity import ActivityAnalyzer
 from app.analyzers.repository.cicd import CicdAnalyzer
+from app.analyzers.repository.code_patterns import CodePatternsAnalyzer, reconciliar
 from app.analyzers.repository.code_quality import CodeQualityAnalyzer
 from app.analyzers.repository.dependencies import DependenciesAnalyzer
 from app.analyzers.repository.completeness import CompletenessAnalyzer
@@ -59,6 +60,7 @@ ANALYZERS = (
     PortabilityAnalyzer(),      # portabilidad: adaptabilidad e instalabilidad
     CicdAnalyzer(),             # portabilidad: automatizacion de integracion
     SecretsScanAnalyzer(),      # seguridad: Gitleaks dentro del sandbox
+    CodePatternsAnalyzer(),     # seguridad: Semgrep dentro del sandbox
     DependenciesAnalyzer(),     # seguridad: vulnerabilidades conocidas
 )
 
@@ -267,6 +269,9 @@ def _merge_by_dimension(
         metrics, findings = merged.setdefault(result.dimension, ({}, []))
         metrics.update(result.metrics)
         findings.extend(result.findings)
+    if "security" in merged:
+        metrics, findings = merged["security"]
+        merged["security"] = (metrics, reconciliar(metrics, findings))
     return merged
 
 

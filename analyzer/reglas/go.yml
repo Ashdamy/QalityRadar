@@ -1,0 +1,250 @@
+rules:
+  - id: go-sqli-concat
+    languages: [go]
+    severity: ERROR
+    message: La consulta SQL se arma juntando datos de la petición. Una persona atacante podría cambiar la consulta y leer o modificar datos que no le corresponden.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $R.URL.Query().Get(...)
+      - pattern: $R.FormValue(...)
+      - pattern: $R.PostFormValue(...)
+      - pattern: $R.PathValue(...)
+      - pattern: mux.Vars($R)
+      - pattern: chi.URLParam(...)
+      # Con el tipo puesto: `$X.Query(...)` a secas tambien es `db.Query(...)`.
+      - pattern: '($CTX : *gin.Context).Query(...)'
+      - pattern: '($CTX : *gin.Context).DefaultQuery(...)'
+      - pattern: '($CTX : *gin.Context).Param(...)'
+      - pattern: '($CTX : *gin.Context).PostForm(...)'
+      - pattern: '($CTX : echo.Context).QueryParam(...)'
+      - pattern: '($CTX : echo.Context).Param(...)'
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.Query($Q, ...)
+              - pattern: $DB.QueryRow($Q, ...)
+              - pattern: $DB.Exec($Q, ...)
+              - pattern: $DB.QueryContext($CTX2, $Q, ...)
+              - pattern: $DB.QueryRowContext($CTX2, $Q, ...)
+              - pattern: $DB.ExecContext($CTX2, $Q, ...)
+          - pattern-not: '($G : *gin.Context).Query(...)'
+          - focus-metavariable: $Q
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(Sprintf|TrimSpace|Trim|ToLower|ToUpper|Replace|ReplaceAll|Join|Get|FormValue|PostFormValue|PathValue|URLParam|Vars|Query|DefaultQuery|Param|PostForm|QueryParam|string|Clean|Exec|ExecContext|QueryContext|QueryRow|QueryRowContext)$)
+      - pattern: strconv.Atoi(...)
+      - pattern: strconv.ParseInt(...)
+      - pattern: strconv.FormatInt(...)
+    metadata:
+      certeza: alta
+      grupo: inyeccion-sql
+      cwe: CWE-89
+
+  - id: go-command-injection
+    languages: [go]
+    severity: ERROR
+    message: Se ejecuta un comando del sistema usando datos de la petición. Una persona atacante podría ejecutar órdenes en el servidor.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $R.URL.Query().Get(...)
+      - pattern: $R.FormValue(...)
+      - pattern: $R.PostFormValue(...)
+      - pattern: $R.PathValue(...)
+      - pattern: mux.Vars($R)
+      - pattern: chi.URLParam(...)
+      # Con el tipo puesto: `$X.Query(...)` a secas tambien es `db.Query(...)`.
+      - pattern: '($CTX : *gin.Context).Query(...)'
+      - pattern: '($CTX : *gin.Context).DefaultQuery(...)'
+      - pattern: '($CTX : *gin.Context).Param(...)'
+      - pattern: '($CTX : *gin.Context).PostForm(...)'
+      - pattern: '($CTX : echo.Context).QueryParam(...)'
+      - pattern: '($CTX : echo.Context).Param(...)'
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?is)^((.*[^\w])?(query|objects|cache|redis|db|tx|conn|pool|session|client|repo)[.](Get|Query)$|(?!(.*[^\w])?(Sprintf|TrimSpace|Trim|ToLower|ToUpper|Replace|ReplaceAll|Join|Get|FormValue|PostFormValue|PathValue|URLParam|Vars|Query|DefaultQuery|Param|PostForm|QueryParam|string|Clean|Command)$))
+    pattern-sinks:
+      - pattern: exec.Command("sh", "-c", ...)
+      - pattern: exec.Command("bash", "-c", ...)
+      - pattern: exec.Command("/bin/sh", "-c", ...)
+      - pattern: exec.Command("/bin/bash", "-c", ...)
+    metadata:
+      certeza: alta
+      grupo: inyeccion-comandos
+      cwe: CWE-78
+
+  - id: go-open-redirect
+    languages: [go]
+    severity: WARNING
+    message: La redirección usa una dirección que viene de la petición. Una persona atacante podría enviar a los usuarios a un sitio malicioso haciéndose pasar por el suyo.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $R.URL.Query().Get(...)
+      - pattern: $R.FormValue(...)
+      - pattern: $R.PostFormValue(...)
+      - pattern: $R.PathValue(...)
+      - pattern: mux.Vars($R)
+      - pattern: chi.URLParam(...)
+      # Con el tipo puesto: `$X.Query(...)` a secas tambien es `db.Query(...)`.
+      - pattern: '($CTX : *gin.Context).Query(...)'
+      - pattern: '($CTX : *gin.Context).DefaultQuery(...)'
+      - pattern: '($CTX : *gin.Context).Param(...)'
+      - pattern: '($CTX : *gin.Context).PostForm(...)'
+      - pattern: '($CTX : echo.Context).QueryParam(...)'
+      - pattern: '($CTX : echo.Context).Param(...)'
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?is)^((.*[^\w])?(query|objects|cache|redis|db|tx|conn|pool|session|client|repo)[.](Get|Query)$|(?!(.*[^\w])?(Sprintf|TrimSpace|Trim|ToLower|ToUpper|Replace|ReplaceAll|Join|Get|FormValue|PostFormValue|PathValue|URLParam|Vars|Query|DefaultQuery|Param|PostForm|QueryParam|string|Clean|Redirect)$))
+      # Con el principio fijo, el destino ya no lo elige quien hace la peticion.
+      - pattern: '"..." + $B'
+      - patterns:
+          - pattern: fmt.Sprintf($F, ...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^.[^%]
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: http.Redirect($W, $R, $URL, ...)
+              - pattern: '($G : *gin.Context).Redirect($COD, $URL)'
+          - focus-metavariable: $URL
+    metadata:
+      certeza: alta
+      grupo: redireccion-abierta
+      cwe: CWE-601
+
+  - id: go-path-traversal-open
+    languages: [go]
+    severity: ERROR
+    message: Se abre un archivo usando una ruta que viene de la petición. Una persona atacante podría acceder a archivos fuera de la carpeta prevista.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $R.URL.Query().Get(...)
+      - pattern: $R.FormValue(...)
+      - pattern: $R.PostFormValue(...)
+      - pattern: $R.PathValue(...)
+      - pattern: mux.Vars($R)
+      - pattern: chi.URLParam(...)
+      # Con el tipo puesto: `$X.Query(...)` a secas tambien es `db.Query(...)`.
+      - pattern: '($CTX : *gin.Context).Query(...)'
+      - pattern: '($CTX : *gin.Context).DefaultQuery(...)'
+      - pattern: '($CTX : *gin.Context).Param(...)'
+      - pattern: '($CTX : *gin.Context).PostForm(...)'
+      - pattern: '($CTX : echo.Context).QueryParam(...)'
+      - pattern: '($CTX : echo.Context).Param(...)'
+    pattern-sinks:
+      - pattern: os.Open(...)
+      - pattern: os.ReadFile(...)
+      - pattern: ioutil.ReadFile(...)
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?is)^((.*[^\w])?(query|objects|cache|redis|db|tx|conn|pool|session|client|repo)[.](Get|Query)$|(?!(.*[^\w])?(Sprintf|TrimSpace|Trim|ToLower|ToUpper|Replace|ReplaceAll|Join|Get|FormValue|PostFormValue|PathValue|URLParam|Vars|Query|DefaultQuery|Param|PostForm|QueryParam|string|Clean|Open|ReadFile)$))
+      - pattern: filepath.Base(...)
+    metadata:
+      certeza: alta
+      grupo: ruta-de-archivo
+      cwe: CWE-22
+
+  - id: go-ssrf-request
+    languages: [go]
+    severity: ERROR
+    message: Se hace una solicitud a una dirección que viene de la petición. Una persona atacante podría forzar al servidor a acceder a recursos internos o externos no previstos.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern: $R.URL.Query().Get(...)
+      - pattern: $R.FormValue(...)
+      - pattern: $R.PostFormValue(...)
+      - pattern: $R.PathValue(...)
+      - pattern: mux.Vars($R)
+      - pattern: chi.URLParam(...)
+      # Con el tipo puesto: `$X.Query(...)` a secas tambien es `db.Query(...)`.
+      - pattern: '($CTX : *gin.Context).Query(...)'
+      - pattern: '($CTX : *gin.Context).DefaultQuery(...)'
+      - pattern: '($CTX : *gin.Context).Param(...)'
+      - pattern: '($CTX : *gin.Context).PostForm(...)'
+      - pattern: '($CTX : echo.Context).QueryParam(...)'
+      - pattern: '($CTX : echo.Context).Param(...)'
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?is)^((.*[^\w])?(query|objects|cache|redis|db|tx|conn|pool|session|client|repo)[.](Get|Query)$|(?!(.*[^\w])?(Sprintf|TrimSpace|Trim|ToLower|ToUpper|Replace|ReplaceAll|Join|Get|FormValue|PostFormValue|PathValue|URLParam|Vars|Query|DefaultQuery|Param|PostForm|QueryParam|string|Clean|Head|Post)$))
+      # Con el principio fijo, el destino ya no lo elige quien hace la peticion.
+      - pattern: '"..." + $B'
+      - patterns:
+          - pattern: fmt.Sprintf($F, ...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^.[^%]
+    pattern-sinks:
+      - pattern: http.Get(...)
+      - pattern: http.Post($URL, ...)
+      - pattern: http.Head(...)
+      - pattern: '($C : *http.Client).Get(...)'
+      - pattern: '($C : *http.Client).Post($URL, ...)'
+    metadata:
+      certeza: alta
+      grupo: ssrf
+      cwe: CWE-918
+
+  - id: go-insecure-tls-skip-verify
+    languages: [go]
+    severity: WARNING
+    message: Se desactiva la verificación del certificado TLS. Esto permite que la conexión acepte servidores impostores y que los datos viajen sin la protección esperada.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              &tls.Config{..., InsecureSkipVerify: true, ...}
+          - pattern: |
+              tls.Config{..., InsecureSkipVerify: true, ...}
+    metadata:
+      certeza: media
+      grupo: tls-desactivado
+      cwe: CWE-295

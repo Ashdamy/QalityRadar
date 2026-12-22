@@ -1,0 +1,648 @@
+rules:
+  - id: js-sqli
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Una consulta SQL se arma con datos que llegan de la petición del usuario. Un atacante podría leer, modificar o borrar información de la base de datos.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.query
+          - pattern: req.query.$X
+          - pattern: req.body
+          - pattern: req.body.$X
+          - pattern: req.params
+          - pattern: req.params.$X
+          - pattern: req.headers
+          - pattern: req.headers.$X
+          - pattern: req.cookies
+          - pattern: req.cookies.$X
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toString|String|toLowerCase|toUpperCase|replace|replaceAll|concat|join|resolve|normalize|split|slice|substring|substr|format|from|decodeURIComponent|decodeURI|atob|parse|stringify|F|execute|query)$)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($Q, ...)
+              - pattern: $DB.execute($Q, ...)
+          # { text, values } es la forma segura de pasar los datos aparte.
+          - pattern-not: $DB.$F({...}, ...)
+          - focus-metavariable: $Q
+    metadata:
+      certeza: alta
+      grupo: inyeccion-sql
+      cwe: CWE-89
+
+  - id: js-command-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Se ejecuta un comando del sistema con datos que vienen de la petición. Un atacante podría ejecutar comandos arbitrarios en el servidor.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.query
+          - pattern: req.query.$X
+          - pattern: req.body
+          - pattern: req.body.$X
+          - pattern: req.params
+          - pattern: req.params.$X
+          - pattern: req.headers
+          - pattern: req.headers.$X
+          - pattern: req.cookies
+          - pattern: req.cookies.$X
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toString|String|toLowerCase|toUpperCase|replace|replaceAll|concat|join|resolve|normalize|split|slice|substring|substr|format|from|decodeURIComponent|decodeURI|atob|parse|stringify|exec|execSync)$)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: child_process.exec($CMD, ...)
+              - pattern: child_process.execSync($CMD, ...)
+              - pattern: require('child_process').exec($CMD, ...)
+              - pattern: require('child_process').execSync($CMD, ...)
+              - pattern: exec($CMD, ...)
+              - pattern: execSync($CMD, ...)
+          - focus-metavariable: $CMD
+      - patterns:
+          - pattern-either:
+              - pattern: $CP.exec($CMD, ...)
+              - pattern: $CP.execSync($CMD, ...)
+          - metavariable-regex:
+              metavariable: $CP
+              regex: ^(cp|child_process|childProcess|childprocess)$
+          - focus-metavariable: $CMD
+    metadata:
+      certeza: alta
+      grupo: inyeccion-comandos
+      cwe: CWE-78
+
+  - id: js-code-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Se evalúa o ejecuta código JavaScript que incluye datos de la petición. Un atacante podría ejecutar código arbitrario en el servidor.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.query
+          - pattern: req.query.$X
+          - pattern: req.body
+          - pattern: req.body.$X
+          - pattern: req.params
+          - pattern: req.params.$X
+          - pattern: req.headers
+          - pattern: req.headers.$X
+          - pattern: req.cookies
+          - pattern: req.cookies.$X
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toString|String|toLowerCase|toUpperCase|replace|replaceAll|concat|join|resolve|normalize|split|slice|substring|substr|format|from|decodeURIComponent|decodeURI|atob|parse|stringify|Function|Script|eval|runInContext|runInNewContext|runInThisContext)$)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($CODE)
+              - pattern: vm.runInNewContext($CODE, ...)
+              - pattern: vm.runInThisContext($CODE, ...)
+              - pattern: vm.runInContext($CODE, ...)
+              - pattern: vm.Script($CODE, ...)
+          - focus-metavariable: $CODE
+      - patterns:
+          - pattern-either:
+              - pattern: $VM.runInNewContext($CODE, ...)
+              - pattern: $VM.runInThisContext($CODE, ...)
+              - pattern: $VM.runInContext($CODE, ...)
+              - pattern: $VM.Script($CODE, ...)
+          - metavariable-regex:
+              metavariable: $VM
+              regex: ^(vm|nodeVm|node_vm)$
+          - focus-metavariable: $CODE
+      - pattern: new Function(...)
+    metadata:
+      certeza: alta
+      grupo: ejecucion-codigo
+      cwe: CWE-95
+
+  - id: js-nosql-injection-where
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Se usa el operador $where de MongoDB con datos de la petición. Un atacante podría inyectar código JavaScript en la consulta y acceder a datos ajenos.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.query
+          - pattern: req.query.$X
+          - pattern: req.body
+          - pattern: req.body.$X
+          - pattern: req.params
+          - pattern: req.params.$X
+          - pattern: req.headers
+          - pattern: req.headers.$X
+          - pattern: req.cookies
+          - pattern: req.cookies.$X
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toString|String|toLowerCase|toUpperCase|replace|replaceAll|concat|join|resolve|normalize|split|slice|substring|substr|format|from|decodeURIComponent|decodeURI|atob|parse|stringify|deleteMany|deleteOne|find|findOne|update|updateOne)$)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: '$M.find({..., $where: $W, ...}, ...)'
+              - pattern: '$M.findOne({..., $where: $W, ...}, ...)'
+              - pattern: '$M.update({..., $where: $W, ...}, ...)'
+              - pattern: '$M.updateOne({..., $where: $W, ...}, ...)'
+              - pattern: '$M.deleteOne({..., $where: $W, ...}, ...)'
+              - pattern: '$M.deleteMany({..., $where: $W, ...}, ...)'
+          - focus-metavariable: $W
+    metadata:
+      certeza: alta
+      grupo: inyeccion-nosql
+      cwe: CWE-943
+
+  - id: js-nosql-injection-body
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Se pasa el cuerpo completo de la petición como filtro de una consulta NoSQL. Un atacante podría inyectar operadores como $ne o $gt y saltarse filtros de acceso.
+    patterns:
+      - pattern-either:
+          - pattern: $M.find(req.body, ...)
+          - pattern: $M.findOne(req.body, ...)
+          - pattern: $M.update(req.body, ...)
+          - pattern: $M.updateOne(req.body, ...)
+          - pattern: $M.deleteOne(req.body, ...)
+          - pattern: $M.deleteMany(req.body, ...)
+    metadata:
+      certeza: media
+      grupo: inyeccion-nosql
+      cwe: CWE-943
+
+  - id: js-path-traversal
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Se usa una ruta de archivo construida con datos de la petición. Un atacante podría leer o escribir archivos fuera del directorio previsto.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.query
+          - pattern: req.query.$X
+          - pattern: req.body
+          - pattern: req.body.$X
+          - pattern: req.params
+          - pattern: req.params.$X
+          - pattern: req.headers
+          - pattern: req.headers.$X
+          - pattern: req.cookies
+          - pattern: req.cookies.$X
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toString|String|toLowerCase|toUpperCase|replace|replaceAll|concat|join|resolve|normalize|split|slice|substring|substr|format|from|decodeURIComponent|decodeURI|atob|parse|stringify|F|appendFile|appendFileSync|createReadStream|createWriteStream|download|readFile|readFileSync|sendFile|unlink|unlinkSync|writeFile|writeFileSync)$)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: path.basename(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: fs.readFile($P, ...)
+              - pattern: fs.readFileSync($P, ...)
+              - pattern: fs.writeFile($P, ...)
+              - pattern: fs.writeFileSync($P, ...)
+              - pattern: fs.appendFile($P, ...)
+              - pattern: fs.appendFileSync($P, ...)
+              - pattern: fs.createReadStream($P, ...)
+              - pattern: fs.createWriteStream($P, ...)
+              - pattern: fs.unlink($P, ...)
+              - pattern: fs.unlinkSync($P, ...)
+              - pattern: res.sendFile($P, ...)
+              - pattern: res.download($P, ...)
+          # Con `root`, Express no deja salir de esa carpeta.
+          - pattern-not: 'res.$F($P, {..., root: $R, ...}, ...)'
+          - focus-metavariable: $P
+    metadata:
+      certeza: alta
+      grupo: ruta-de-archivo
+      cwe: CWE-22
+
+  - id: js-open-redirect
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Se redirige al usuario a una URL que puede controlar con datos de la petición. Un atacante podría llevar a la víctima a un sitio falso para robar información.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.query
+          - pattern: req.query.$X
+          - pattern: req.body
+          - pattern: req.body.$X
+          - pattern: req.params
+          - pattern: req.params.$X
+          - pattern: req.headers
+          - pattern: req.headers.$X
+          - pattern: req.cookies
+          - pattern: req.cookies.$X
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toString|String|toLowerCase|toUpperCase|replace|replaceAll|concat|join|resolve|normalize|split|slice|substring|substr|format|from|decodeURIComponent|decodeURI|atob|parse|stringify|redirect)$)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: encodeURIComponent(...)
+      # Con el principio fijo, el destino ya no lo elige quien hace la peticion.
+      - patterns:
+          - pattern: $A + $B
+          - pattern-not: req.$C + $B
+          - pattern-not: req.$C.$D + $B
+      - pattern-regex: '`(?!\$\{\s*req\.)[^`]*`'
+    pattern-sinks:
+      - patterns:
+          - pattern: res.redirect($URL, ...)
+          - focus-metavariable: $URL
+    metadata:
+      certeza: alta
+      grupo: redireccion-abierta
+      cwe: CWE-601
+
+  - id: js-xss-res-send
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Se envía como HTML una respuesta que incluye datos de la petición sin escapar. Un atacante podría inyectar scripts que se ejecuten en el navegador de otros usuarios.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.query
+          - pattern: req.query.$X
+          - pattern: req.body
+          - pattern: req.body.$X
+          - pattern: req.params
+          - pattern: req.params.$X
+          - pattern: req.headers
+          - pattern: req.headers.$X
+          - pattern: req.cookies
+          - pattern: req.cookies.$X
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toString|String|toLowerCase|toUpperCase|replace|replaceAll|concat|join|resolve|normalize|split|slice|substring|substr|format|from|decodeURIComponent|decodeURI|atob|parse|stringify|send)$)
+      - pattern: JSON.stringify(...)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: encodeURIComponent(...)
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i).*(escape|sanitiz|encode).*
+    pattern-sinks:
+      - patterns:
+          - pattern: res.send($HTML, ...)
+          # Un objeto se envia como JSON, no como HTML.
+          - pattern-not: res.send({...}, ...)
+          - pattern-not: res.send(req.$X, ...)
+          - focus-metavariable: $HTML
+    metadata:
+      certeza: alta
+      grupo: xss
+      cwe: CWE-79
+
+  - id: js-ssrf
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: El servidor hace una petición HTTP a una dirección que viene de la petición del usuario. Un atacante podría obligarlo a acceder a servicios internos o ajenos.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.query
+          - pattern: req.query.$X
+          - pattern: req.body
+          - pattern: req.body.$X
+          - pattern: req.params
+          - pattern: req.params.$X
+          - pattern: req.headers
+          - pattern: req.headers.$X
+          - pattern: req.cookies
+          - pattern: req.cookies.$X
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toString|String|toLowerCase|toUpperCase|replace|replaceAll|concat|join|resolve|normalize|split|slice|substring|substr|format|from|decodeURIComponent|decodeURI|atob|parse|stringify|F|axios|delete|fetch|get|head|needle|patch|post|put|request)$)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: encodeURIComponent(...)
+      # Con el principio fijo, el destino ya no lo elige quien hace la peticion.
+      - patterns:
+          - pattern: $A + $B
+          - pattern-not: req.$C + $B
+          - pattern-not: req.$C.$D + $B
+      - pattern-regex: '`(?!\$\{\s*req\.)[^`]*`'
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: axios.get($URL, ...)
+              - pattern: axios.post($URL, ...)
+              - pattern: axios.put($URL, ...)
+              - pattern: axios.patch($URL, ...)
+              - pattern: axios.delete($URL, ...)
+              - pattern: axios.head($URL, ...)
+              - pattern: axios($URL, ...)
+              - pattern: fetch($URL, ...)
+              - pattern: http.get($URL, ...)
+              - pattern: https.get($URL, ...)
+              - pattern: http.request($URL, ...)
+              - pattern: https.request($URL, ...)
+              - pattern: needle.get($URL, ...)
+              - pattern: needle($URL, ...)
+              - pattern: request.get($URL, ...)
+          # De un objeto solo importa la direccion, que se mira abajo.
+          - pattern-not: $F({...}, ...)
+          - pattern-not: $O.$F({...}, ...)
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: 'axios({..., url: $U, ...})'
+              - pattern: 'axios.request({..., url: $U, ...})'
+              - pattern: 'request({..., url: $U, ...}, ...)'
+              - pattern: 'request({..., uri: $U, ...}, ...)'
+          - focus-metavariable: $U
+    metadata:
+      certeza: alta
+      grupo: ssrf
+      cwe: CWE-918
+
+  - id: js-dom-xss-location
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Se inserta en la página un valor tomado de la URL del navegador (location) como HTML. Un atacante podría crear un enlace que ejecute código en el navegador de la víctima.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: location
+          - pattern: location.$X
+          - pattern: window.location
+          - pattern: window.location.$X
+          - pattern: document.location
+          - pattern: document.location.$X
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toString|String|toLowerCase|toUpperCase|replace|replaceAll|concat|join|resolve|normalize|split|slice|substring|substr|format|from|decodeURIComponent|decodeURI|atob|parse|stringify|insertAdjacentHTML|write|writeln)$)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $EL.innerHTML = $X
+              - pattern: $EL.outerHTML = $X
+              - pattern: document.write($X)
+              - pattern: document.writeln($X)
+              - pattern: $EL.insertAdjacentHTML($POS, $X)
+          - focus-metavariable: $X
+    metadata:
+      certeza: media
+      grupo: xss
+      cwe: CWE-79
+
+  - id: js-tls-reject-unauthorized
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: 'Se desactiva la verificación del certificado TLS con rejectUnauthorized: false. Esto permite que un atacante en la red intercepte o modifique la conexión sin ser detectado.'
+    patterns:
+      - pattern: "{..., rejectUnauthorized: false, ...}"
+    metadata:
+      certeza: media
+      grupo: tls-desactivado
+      cwe: CWE-295
+
+  - id: js-weak-password-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Se usa MD5 o SHA1 para guardar una contraseña. Son algoritmos demasiado rápidos y débiles, por lo que un atacante podría recuperar las contraseñas si obtiene los hashes.
+    patterns:
+      - pattern-either:
+          - pattern: $CRYPTO.createHash($ALG).update($PASS, ...)
+          - pattern: createHash($ALG).update($PASS, ...)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: (?i)^["'](md5|sha1)["']$
+      - metavariable-regex:
+          metavariable: $PASS
+          regex: (?i).*(pass|pwd|clave|contrasena|contraseña).*
+    metadata:
+      certeza: media
+      grupo: criptografia-debil
+      cwe: CWE-327
+
+  - id: js-create-cipher
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Se usa crypto.createCipher, una función obsoleta que deriva la clave de forma insegura. La información cifrada podría ser descifrada por un atacante.
+    pattern-either:
+      - pattern: $CRYPTO.createCipher($ALG, $KEY)
+      - pattern: createCipher($ALG, $KEY)
+    metadata:
+      certeza: media
+      grupo: criptografia-debil
+      cwe: CWE-327
+
+  - id: js-jwt-none-algorithm
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Se verifica un token JWT aceptando el algoritmo none. Un atacante podría falsificar un token válido sin conocer la clave secreta.
+    patterns:
+      - pattern-either:
+          - pattern: '$JWT.verify($TOKEN, $KEY, {..., algorithms: ["none"], ...})'
+          - pattern: '$JWT.verify($TOKEN, $KEY, {..., algorithms: ["none", ...], ...})'
+    metadata:
+      certeza: media
+      grupo: criptografia-debil
+      cwe: CWE-347
+
+  - id: js-jwt-decode-verification
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Se usa jwt.decode, que solo lee el token sin comprobar su firma, como si fuera una verificación. Un atacante podría falsificar el contenido del token y hacerse pasar por otro usuario.
+    mode: taint
+    options:
+      taint_assume_safe_indexes: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: jwt.decode(...)
+          - pattern: jsonwebtoken.decode(...)
+    pattern-sanitizers:
+      # Lo que devuelve una funcion cualquiera ya no es el dato de la peticion:
+      # buscar un usuario por su id no convierte al usuario en un ataque. Solo
+      # lo sigue siendo si la funcion maneja texto.
+      - exact: true
+        patterns:
+          - pattern: $FUNCION(...)
+          - metavariable-regex:
+              metavariable: $FUNCION
+              regex: (?s)^(?!(.*[^\w])?(trim|toString|String|toLowerCase|toUpperCase|replace|replaceAll|concat|join|resolve|normalize|split|slice|substring|substr|format|from|decodeURIComponent|decodeURI|atob|parse|stringify|decode)$)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.user = $X
+              - pattern: $REQ.auth = $X
+              - pattern: $REQ.session.user = $X
+          - focus-metavariable: $X
+      # Decidir permisos con lo que dice un token sin verificar.
+      - patterns:
+          - pattern: $T.$ROL
+          - pattern-inside: if (<... $T.$ROL ...>) $S
+          - metavariable-regex:
+              metavariable: $ROL
+              regex: (?i)^(is_?)?(admin|role|roles|rol|scope|scopes|permissions|permisos)$
+    metadata:
+      certeza: media
+      grupo: criptografia-debil
+      cwe: CWE-345
+
+  - id: js-cookie-httponly
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Se crea una cookie de sesión sin la opción httpOnly. Si hay un ataque XSS, el script del atacante podría leer la cookie y robar la sesión.
+    patterns:
+      - pattern-either:
+          - pattern: $RES.cookie($NAME, $VAL)
+          - pattern: '$RES.cookie($NAME, $VAL, { ... })'
+      - pattern-not: '$RES.cookie($NAME, $VAL, {..., httpOnly: true, ...})'
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^["'].*(sess|sid|auth|token|jwt|login|connect\.sid).*["']$
+    metadata:
+      certeza: media
+      grupo: configuracion-insegura
+      cwe: CWE-1004
+
+  - id: js-unserialize
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Se deserializan datos de la petición con node-serialize, que puede ejecutar funciones incluidas en esos datos.
+    mode: taint
+    pattern-sources:
+      - pattern: req.body
+      - pattern: req.query
+      - pattern: req.params
+      - pattern: req.cookies
+      - pattern: req.files
+      - pattern: req.headers
+    pattern-sinks:
+      - patterns:
+          - pattern-inside: |
+              $S = require("node-serialize")
+              ...
+          - pattern: $S.unserialize(...)
+    metadata:
+      certeza: alta
+      grupo: deserializacion
+      cwe: CWE-502
+
+  - id: js-nosql-where-texto
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Se arma código para el operador $where de MongoDB metiendo una variable en el texto. Si esa variable viene de fuera, permite cambiar la consulta.
+    pattern-either:
+      - pattern: '({$where: `...${$X}...`})'
+      - pattern: '({$where: "..." + $X})'
+    metadata:
+      certeza: media
+      grupo: inyeccion-nosql
+      cwe: CWE-943
