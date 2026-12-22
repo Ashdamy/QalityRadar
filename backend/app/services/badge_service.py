@@ -63,9 +63,10 @@ def revoke_badge_token(db: Session, repository: Repository) -> bool:
 def score_for_token(db: Session, token: str) -> float | None:
     """Nota del ultimo analisis terminado del repositorio de ese token.
 
-    None si el token no existe o si el repositorio no tiene ningun analisis
-    terminado. Los dos casos dan la misma insignia, para que no sirva de
-    oraculo sobre que tokens han existido.
+    None si el token no existe, si el repositorio no tiene ningun analisis
+    terminado o si el ultimo no tiene nota: ensenar la de uno anterior seria
+    dar por vigente algo que ya no lo es. Todos los casos dan la misma
+    insignia, para que no sirva de oraculo sobre que tokens han existido.
     """
     if not token:
         return None
@@ -79,7 +80,6 @@ def score_for_token(db: Session, token: str) -> float | None:
         .where(
             Analysis.repository_id == repositorio.id,
             Analysis.status == "completed",
-            Analysis.overall_score.is_not(None),
         )
         .order_by(Analysis.created_at.desc())
         .limit(1)

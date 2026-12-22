@@ -13,8 +13,16 @@ from datetime import datetime
 
 from app.services.iso25010 import dimension_label
 from app.analyzers.repository.code_quality import COBERTURA_MINIMA
+from app.services.comprobaciones import confianza_a_ensenar, sin_comprobar_de
 from app.services.scoring_service import HEALTH_INDICATORS
-from app.services.veredicto import APTO, NO_APTO, TEXTO_FIJO, calcular_veredicto
+from app.services.veredicto import (
+    APTO,
+    NO_APTO,
+    NO_EVALUABLE,
+    TEXTO_FIJO,
+    calcular_veredicto,
+    veredicto_sin_nota,
+)
 from reportlab.graphics.shapes import Circle, Drawing, Line, PolyLine
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -32,14 +40,22 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-def filas_de_dimensiones(dimensions) -> list[list[str]]:
-    """Filas de la tabla de dimensiones ISO, cabecera incluida."""
+def filas_de_dimensiones(dimensions, sin_nota: bool = False) -> list[list[str]]:
+    """Filas de la tabla de dimensiones ISO, cabecera incluida.
+
+    Con `sin_nota`, las del repositorio salen con un guion: no habia codigo que
+    medir. Las de la web de un combinado si se midieron.
+    """
     filas = [["Dimensión", "Puntuación", "Peso"]]
     for d in _iso_ordenadas(dimensions):
         filas.append(
-            [dimension_label(d.name), f"{float(d.score):.0f}/100", f"{float(d.weight) * 100:.0f}%"]
+            [dimension_label(d.name), "—" if _sin_medir(d, sin_nota) else f"{float(d.score):.0f}/100", f"{float(d.weight) * 100:.0f}%"]
         )
     return filas
+
+
+def _sin_medir(d, sin_nota: bool) -> bool:
+    return sin_nota and not d.name.startswith("produccion:")
 
 
 def _es_indicador_de_salud(d) -> bool:
@@ -74,12 +90,17 @@ def _icono_veredicto(nivel: str, color) -> Drawing:
     return icono
 
 
-def veredicto_de(analysis, findings) -> dict | None:
+def veredicto_de(analysis, findings, dimensions=()) -> dict | None:
     """Veredicto de un analisis terminado, con el texto fijo. Lo usan la API y el PDF."""
     if getattr(analysis, "status", "completed") != "completed":
         return None
-    veredicto = calcular_veredicto(analysis.overall_score, findings, analysis.confidence_level)
-    return {**veredicto, "aviso": TEXTO_FIJO} if veredicto else None
+    if analysis.overall_score is None:
+        veredicto = veredicto_sin_nota(findings)
+    else:
+        veredicto = calcular_veredicto(
+            analysis.overall_score, findings, analysis.confidence_level, sin_comprobar_de(analysis, dimensions)
+        )
+    return {**veredicto, "aviso": TEXTO_FIJO}
 
 
 def aviso_de_cobertura(dimensions) -> str | None:
@@ -218,8 +239,9 @@ def build_analysis_report(
     story.append(HRFlowable(width="100%", color=RULE, thickness=0.8))
     story.append(Spacer(1, 12))
 
-    score = float(analysis.overall_score or 0)
-    confianza = float(analysis.confidence_level or 0)
+    score = float(analysis.overall_score) if analysis.overall_score is not None else None
+    valor = confianza_a_ensenar(analysis, dimensions)
+    confianza = f"{valor:.0f}%" if valor is not None else "—"
     generado = datetime.now().strftime("%d/%m/%Y %H:%M")
 
     resumen = Table(
@@ -231,11 +253,13 @@ def build_analysis_report(
             ],
             [
                 Paragraph(
-                    f'<font size="27" color="#{_score_color(score).hexval()[2:]}">'
+                    '<font size="27" color="#5a616e"><b>—</b></font>'
+                    if score is None
+                    else f'<font size="27" color="#{_score_color(score).hexval()[2:]}">'
                     f'<b>{score:.0f}</b></font><font size="11" color="#8b919c">/100</font>',
                     estilo_cuerpo,
                 ),
-                Paragraph(f'<font size="15">{confianza:.0f}%</font>', estilo_cuerpo),
+                Paragraph(f'<font size="15">{confianza}</font>', estilo_cuerpo),
                 Paragraph(
                     analysis.completed_at.strftime("%d/%m/%Y") if analysis.completed_at else "—",
                     estilo_cuerpo,
@@ -267,9 +291,9 @@ def build_analysis_report(
         )
 
     # -- Veredicto, en la primera pagina ------------------------------------
-    veredicto = veredicto_de(analysis, findings)
+    veredicto = veredicto_de(analysis, findings, dimensions)
     if veredicto:
-        color = {APTO: GOOD, NO_APTO: BAD}.get(veredicto["nivel"], WARN)
+        color = {APTO: GOOD, NO_APTO: BAD, NO_EVALUABLE: MUTED}.get(veredicto["nivel"], WARN)
         # Simbolo ademas del color, para quien no distingue el verde del rojo
         # o imprime en blanco y negro.
         titulo = f"Veredicto: {veredicto['etiqueta']}"
@@ -317,6 +341,11 @@ def build_analysis_report(
         story.append(Spacer(1, 8))
         story.append(Paragraph(f"<b>Atención.</b> {_escape(aviso)}", estilo_cuerpo))
 
+    # -- Lo que no se pudo comprobar ------------------------------------------
+    for falta in sin_comprobar_de(analysis, dimensions):
+        story.append(Spacer(1, 6))
+        story.append(Paragraph(f"<b>Sin comprobar.</b> {_escape(falta['detail'])}", estilo_cuerpo))
+
     # -- Resumen ejecutivo ---------------------------------------------------
     if getattr(analysis, "summary_text", None):
         story.append(Paragraph("Resumen ejecutivo", estilo_h2))
@@ -325,9 +354,9 @@ def build_analysis_report(
     # -- Dimensiones ---------------------------------------------------------
     story.append(Paragraph("Características ISO/IEC 25010:2023", estilo_h2))
 
-    filas = filas_de_dimensiones(dimensions)
+    filas = filas_de_dimensiones(dimensions, sin_nota=score is None)
     estilos_fila = [
-        ("TEXTCOLOR", (1, i), (1, i), _score_color(float(d.score)))
+        ("TEXTCOLOR", (1, i), (1, i), MUTED if _sin_medir(d, score is None) else _score_color(float(d.score)))
         for i, d in enumerate(_iso_ordenadas(dimensions), start=1)
     ]
 
@@ -351,7 +380,9 @@ def build_analysis_report(
     story.append(tabla)
 
     # -- Desglose por subcaracteristica -------------------------------------
-    desglose = filas_de_subcaracteristicas(dimensions)
+    desglose = filas_de_subcaracteristicas(
+        [d for d in dimensions if not _sin_medir(d, score is None)]
+    )
     if desglose:
         story.append(Paragraph("Desglose por subcaracterística", estilo_h2))
         titulos = [i for i, fila in enumerate(desglose) if fila[1] == ""]

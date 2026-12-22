@@ -124,8 +124,9 @@ export function CombinedPanel({ combined }: { combined: Combined }) {
         </div>
       ) : (
         <p className="rounded-[14px] border border-border bg-surface p-[14px_18px] text-[14px] leading-[1.55] text-muted">
-          El código y la producción puntúan de forma parecida: no hay una discrepancia
-          significativa que explicar.
+          {combined.repository_score === null || combined.url_score === null
+            ? "No podemos comparar las dos partes porque falta una de las notas."
+            : "El código y la producción puntúan de forma parecida: no hay una discrepancia significativa que explicar."}
         </p>
       )}
     </div>

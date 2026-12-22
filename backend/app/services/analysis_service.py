@@ -5,6 +5,7 @@ sus archivos, y el clon se borra siempre al terminar. En base de datos solo
 quedan metricas y hallazgos, nunca codigo fuente.
 """
 
+import logging
 import uuid
 from datetime import datetime, timezone
 
@@ -35,14 +36,17 @@ from app.models.user import User
 from app.core.config import get_settings
 from app.services.comparison_service import compare_analyses, find_previous_analysis
 from app.services.summary_service import build_analysis_summary
+from app.services.veredicto import SIN_CODIGO
 from app.services.repo_service import ErrorDeClonado, clone_repository, read_head_commit
+from app.services.comprobaciones import confianza_del_repositorio, hay_codigo, sin_comprobar
 from app.services.scoring_service import (
-    calculate_confidence,
     calculate_overall_score,
     dimension_weight,
     score_dimension,
     subcharacteristics,
 )
+
+logger = logging.getLogger(__name__)
 
 ANALYZERS = (
     StructureAnalyzer(),        # mantenibilidad: estructura
@@ -78,10 +82,10 @@ def _analizar_lo_que_se_pueda(repo_dir, analizadores) -> list[AnalyzerResult]:
     llevaba por delante el analisis entero, y el usuario se quedaba sin nada
     habiendo gastado su cuota, el clonado y el contenedor.
 
-    Que un informe incompleto sea aceptable no es una concesion: la puntuacion
-    se normaliza **sobre los pesos de lo realmente medido**, y la confianza
-    baja sola al haber menos evidencia. El sistema ya sabia contar esto; solo
-    faltaba dejarle la oportunidad.
+    Un informe incompleto es aceptable si lo dice: `comprobaciones` ve que
+    falta la metrica del que fallo, baja la confianza y avisa al usuario. Aqui
+    ademas queda la traza, porque sin ella nadie se entera de que el servidor
+    se quedo sin Docker.
     """
     resultados: list[AnalyzerResult] = []
     for analizador in analizadores:
@@ -91,7 +95,7 @@ def _analizar_lo_que_se_pueda(repo_dir, analizadores) -> list[AnalyzerResult]:
             # No es un fallo del analizador: se acabo el tiempo del analisis.
             raise
         except Exception:  # noqa: BLE001 - uno que falle no puede parar al resto
-            continue
+            logger.exception("fallo el analizador %s", getattr(analizador, "name", analizador))
     return resultados
 
 
@@ -158,6 +162,14 @@ def run_repository_analysis(analysis_id: str) -> None:
         # la dimension una sola vez: `dimensions` es unica por analisis y
         # nombre.
         merged = _merge_by_dimension(results)
+        metricas = {dim: metrics for dim, (metrics, _) in merged.items()}
+        evaluable = hay_codigo(metricas)
+        if not evaluable:
+            # A un README suelto no se le reprocha no tener pruebas ni CI.
+            merged = {
+                dim: (metrics, [] if dim in ("reliability", "portability") else findings)
+                for dim, (metrics, findings) in merged.items()
+            }
 
         dimension_scores: dict[str, float] = {}
         for dimension, (metrics, findings) in merged.items():
@@ -190,12 +202,14 @@ def run_repository_analysis(analysis_id: str) -> None:
                 )
 
         all_findings = [finding for _, findings in merged.values() for finding in findings]
-        analysis.overall_score = calculate_overall_score(dimension_scores, all_findings)
-        analysis.confidence_level = calculate_confidence(results)
+        # Sin codigo no hay nota: un 1 diria "esta muy mal", y lo cierto es
+        # que no hay nada que medir.
+        analysis.overall_score = calculate_overall_score(dimension_scores, all_findings) if evaluable else None
+        analysis.confidence_level = confianza_del_repositorio(results) if evaluable else None
         analysis.commit_hash = commit_hash
         analysis.commit_message = commit_message
         analysis.branch = rama
-        analysis.raw_data = {dim: metrics for dim, (metrics, _) in merged.items()}
+        analysis.raw_data = metricas
         analysis.status = "completed"
         analysis.completed_at = datetime.now(timezone.utc)
 
@@ -203,14 +217,18 @@ def run_repository_analysis(analysis_id: str) -> None:
         # porque depende de datos que ya no cambian y asi la primera vista no
         # espera por el modelo. Un fallo cae a la plantilla, nunca deja el
         # analisis sin resumen.
-        analysis.summary_text, analysis.summary_source = build_analysis_summary(
-            target_name=repository.full_name,
-            is_url=False,
-            overall_score=float(analysis.overall_score or 0),
-            dimensions=[(dim, score) for dim, score in dimension_scores.items()],
-            findings=[(f.severity, f.title) for f in all_findings],
-            api_key=get_settings().huggingface_api_key or None,
-        )
+        if evaluable:
+            analysis.summary_text, analysis.summary_source = build_analysis_summary(
+                target_name=repository.full_name,
+                is_url=False,
+                overall_score=float(analysis.overall_score),
+                dimensions=[(dim, score) for dim, score in dimension_scores.items()],
+                findings=[(f.severity, f.title) for f in all_findings],
+                unchecked=[f["label"] for f in sin_comprobar(metricas) if f["essential"]],
+                api_key=get_settings().huggingface_api_key or None,
+            )
+        else:
+            analysis.summary_text, analysis.summary_source = SIN_CODIGO + ".", "plantilla"
 
         repository.last_analyzed_at = analysis.completed_at
         db.commit()

@@ -14,7 +14,7 @@ from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.services.notification_service import persist_notifications
 from app.services.rate_limit_service import release
-from app.models.analysis import Analysis, Finding
+from app.models.analysis import Analysis, Dimension, Finding
 from app.utils.safe_http import fetch_public_page
 from app.models.deployed_app import DeployedApp
 from app.models.repository import Repository
@@ -30,8 +30,10 @@ from app.services.combined_service import (
     persist_discrepancy,
 )
 from app.services.scoring_service import REPOSITORY_WEIGHTS, URL_WEIGHTS
-from app.services.summary_service import build_combined_summary
+from app.services.summary_service import build_combined_summary, frase_sin_comprobar
+from app.services.comprobaciones import CONFIANZA_SIN_ESENCIAL, sin_comprobar_de
 from app.services.url_analysis_service import run_url_analysis
+from app.services.veredicto import SIN_CODIGO
 
 
 def run_combined_analysis(analysis_id: str) -> None:
@@ -82,7 +84,9 @@ def run_combined_analysis(analysis_id: str) -> None:
         analysis.status = "scoring"
         db.commit()
 
-        repo_score = float(repo_analysis.overall_score or 0)
+        # Nulo si el repositorio no tiene codigo que leer. Entonces no hay nota
+        # conjunta: la de la web sola no habla del proyecto entero.
+        repo_score = float(repo_analysis.overall_score) if repo_analysis.overall_score is not None else None
         url_score = float(url_analysis.overall_score or 0)
 
         # Se copian dimensiones y hallazgos para que el combinado sea
@@ -128,22 +132,37 @@ def run_combined_analysis(analysis_id: str) -> None:
                 )
             )
 
-        discrepancia = persist_discrepancy(db, analysis, repo_score, url_score)
+        discrepancia = (
+            persist_discrepancy(db, analysis, repo_score, url_score) if repo_score is not None else None
+        )
         plan = build_improvement_plan(
             hallazgos_repo,
             hallazgos_url,
             discrepancia.recommendations if discrepancia else None,
         )
 
-        consolidada = consolidate_score(repo_score, url_score)
-        analysis.overall_score = apply_severity_cap(
-            consolidada, hallazgos_repo + hallazgos_url
-        )
-        analysis.confidence_level = round(
-            (float(repo_analysis.confidence_level or 0) + float(url_analysis.confidence_level or 0))
-            / 2,
-            2,
-        )
+        faltan = [
+            f["label"]
+            for f in sin_comprobar_de(
+                repo_analysis, db.scalars(select(Dimension).where(Dimension.analysis_id == repo_analysis.id)).all()
+            )
+            if f["essential"]
+        ]
+        if repo_score is None:
+            analysis.overall_score = None
+            analysis.confidence_level = None
+        else:
+            analysis.overall_score = apply_severity_cap(
+                consolidate_score(repo_score, url_score), hallazgos_repo + hallazgos_url
+            )
+            analysis.confidence_level = round(
+                (float(repo_analysis.confidence_level or 0) + float(url_analysis.confidence_level or 0))
+                / 2,
+                2,
+            )
+            # Que la web se midiera entera no compensa no haber buscado secretos.
+            if faltan:
+                analysis.confidence_level = min(analysis.confidence_level, CONFIANZA_SIN_ESENCIAL)
         analysis.commit_hash = repo_analysis.commit_hash
         analysis.commit_message = repo_analysis.commit_message
         analysis.branch = repo_analysis.branch
@@ -166,17 +185,24 @@ def run_combined_analysis(analysis_id: str) -> None:
             ),
         }
 
-        analysis.summary_text, analysis.summary_source = build_combined_summary(
-            repository_name=repository.full_name,
-            url=app_row.url,
-            repo_score=repo_score,
-            url_score=url_score,
-            consolidated_score=float(analysis.overall_score),
-            discrepancy_explanation=discrepancia.explanation if discrepancia else None,
-            plan=[(item["severity"], item["title"]) for item in plan],
-            api_key=get_settings().huggingface_api_key or None,
-        )
+        if repo_score is None:
+            analysis.summary_text = (
+                f"{SIN_CODIGO}. La aplicación desplegada, por sí sola, obtiene {url_score:g} sobre 100."
+            )
+            analysis.summary_source = "plantilla"
+        else:
+            analysis.summary_text, analysis.summary_source = build_combined_summary(
+                repository_name=repository.full_name,
+                url=app_row.url,
+                repo_score=repo_score,
+                url_score=url_score,
+                consolidated_score=float(analysis.overall_score),
+                discrepancy_explanation=discrepancia.explanation if discrepancia else None,
+                plan=[(item["severity"], item["title"]) for item in plan],
+                api_key=get_settings().huggingface_api_key or None,
+            )
 
+        analysis.summary_text += frase_sin_comprobar(faltan)
         analysis.status = "completed"
         analysis.completed_at = now()
         repository.last_analyzed_at = analysis.completed_at

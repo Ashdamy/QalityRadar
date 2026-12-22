@@ -1,0 +1,210 @@
+"""Que se llego a comprobar en un repositorio y que no.
+
+Un analizador que falla no tumba el informe, pero antes tampoco lo decia: sin
+Docker no se buscaban secretos y el informe salia igual, con un 100 % de
+confianza. Aqui se deduce de las metricas guardadas que comprobaciones
+terminaron: cada analizador deja siempre una metrica propia, asi que si no
+esta, no termino.
+
+Al salir de lo ya guardado no hace falta migracion y vale tambien para los
+analisis antiguos.
+"""
+
+from dataclasses import dataclass
+
+from app.analyzers.base import AnalyzerResult
+from app.services.scoring_service import REPOSITORY_WEIGHTS
+
+
+@dataclass(frozen=True)
+class Comprobacion:
+    id: str
+    dimension: str
+    # Metrica que deja siempre el analizador cuando termina.
+    huella: str
+    nombre: str
+    # Cuanto pesa dentro de su dimension al calcular la confianza.
+    peso: float = 1.0
+    # Sin ella no se puede dar nada por apto: es donde aparecen los hallazgos
+    # que tumban la nota, y "no se miro" no es "no hay".
+    esencial: bool = False
+    # Solo entiende Python, JavaScript y TypeScript.
+    lee_codigo: bool = False
+
+
+SECRETOS = "secrets_scan"
+DEPENDENCIAS = "dependencies"
+
+COMPROBACIONES: tuple[Comprobacion, ...] = (
+    Comprobacion("structure", "maintainability", "code_file_count", "Estructura del proyecto"),
+    Comprobacion("code_quality", "maintainability", "analyzed_code_files", "Calidad del código", lee_codigo=True),
+    Comprobacion("documentation", "functional_suitability", "has_readme", "Documentación"),
+    Comprobacion("completeness", "functional_suitability", "completeness_files_scanned", "Código sin terminar"),
+    Comprobacion("tests", "reliability", "test_file_count", "Pruebas automáticas"),
+    Comprobacion("error_handling", "reliability", "error_handling_ratio", "Manejo de errores", lee_codigo=True),
+    Comprobacion("security_basics", "security", "gitignore_covers_env", "Prácticas de seguridad en el código"),
+    Comprobacion(SECRETOS, "security", "secret_scan_status", "Búsqueda de secretos", peso=2.0, esencial=True),
+    Comprobacion(
+        DEPENDENCIAS, "security", "vulnerability_scan_status", "Vulnerabilidades en las dependencias", esencial=True
+    ),
+    Comprobacion("portability", "portability", "has_container_definition", "Instalación y configuración"),
+    Comprobacion("cicd", "portability", "has_ci", "Integración continua"),
+)
+
+# Sin una comprobacion esencial la nota entera esta en el aire: un solo secreto
+# la dejaria en 40. La confianza no puede pasar de aqui.
+CONFIANZA_SIN_ESENCIAL = 60.0
+
+_SECRETOS_SIN_MIRAR = (
+    "No se pudieron buscar secretos (contraseñas o claves) en el código. "
+    "Que no aparezca ninguno en el informe no quiere decir que no los haya."
+)
+_DEPENDENCIAS_SIN_MIRAR = (
+    "No se pudo consultar la base de vulnerabilidades. "
+    "Que no aparezca ninguna dependencia vulnerable no quiere decir que no la haya."
+)
+
+
+def _hecha(c: Comprobacion, metricas: dict) -> float:
+    """De 0 (no se hizo) a 1 (completa), sin contar los lenguajes."""
+    if c.huella not in metricas:
+        return 0.0
+    if c.id == SECRETOS:
+        return 1.0 if metricas.get("secret_scan_available") else 0.0
+    if c.id == DEPENDENCIAS:
+        estado = str(metricas[c.huella])
+        if estado in ("ok", "sin dependencias"):
+            return 1.0
+        # Da igual si fallo la consulta o si no habia versiones que consultar:
+        # si no se miro ninguna, no se sabe nada.
+        return 0.5 if metricas.get("checked_dependency_count") and not estado.startswith("no se pudo") else 0.0
+    return 1.0
+
+
+def _detalle(c: Comprobacion, metricas: dict) -> str:
+    if c.id == SECRETOS:
+        if metricas.get("secret_scan_status") == "partial":
+            return "La búsqueda de secretos quedó a medias: puede haber más de los que salen en el informe."
+        return _SECRETOS_SIN_MIRAR
+    if c.id == DEPENDENCIAS:
+        estado = str(metricas.get(c.huella, ""))
+        if estado.startswith("no se encontraron"):
+            return "No encontramos dependencias que sepamos leer, así que no se buscaron vulnerabilidades en ellas."
+        if estado.startswith("sin versiones"):
+            return "El repositorio no fija la versión de sus dependencias, así que no se pudo saber si son vulnerables."
+        if _hecha(c, metricas) == 0:
+            return _DEPENDENCIAS_SIN_MIRAR
+        return "Las dependencias solo se revisaron en parte, porque el repositorio no fija todas las versiones."
+    return f"{c.nombre}: esta comprobación falló y no se tuvo en cuenta."
+
+
+def sin_comprobar(metricas_por_dimension: dict[str, dict]) -> list[dict]:
+    """Lo que no se comprobo o se comprobo a medias, lo esencial primero.
+
+    `essential` marca lo que impide dar un apto. Las dependencias revisadas
+    solo en parte se cuentan, pero no lo impiden.
+    """
+    if not any(metricas_por_dimension.values()):
+        # Analisis antiguos sin metricas guardadas: no se sabe que se hizo.
+        return []
+    con_codigo = hay_codigo(metricas_por_dimension)
+    faltan = []
+    for c in COMPROBACIONES:
+        metricas = metricas_por_dimension.get(c.dimension) or {}
+        hecha = _hecha(c, metricas)
+        # Sin codigo ya no hay nota, pero que no haya secretos se quiere saber
+        # igual. Lo demas no tenia nada que mirar.
+        if hecha < 1 and (con_codigo or c.id == SECRETOS):
+            faltan.append(
+                {"id": c.id, "label": c.nombre, "essential": c.esencial and hecha == 0, "detail": _detalle(c, metricas)}
+            )
+    return sorted(faltan, key=lambda f: not f["essential"])
+
+
+def sin_comprobar_de(analysis, dimensions) -> list[dict]:
+    """Igual, a partir de las filas guardadas. Una web no pasa por aqui."""
+    tipo = getattr(analysis, "analysis_type", None)
+    if tipo not in ("repository", "combined"):
+        return []
+    prefijo = "codigo:" if tipo == "combined" else ""
+    metricas = {
+        d.name.removeprefix(prefijo): getattr(d, "raw_metrics", None) or {}
+        for d in dimensions
+        if d.name.startswith(prefijo)
+    }
+    return [{**f, "id": f"{prefijo}{f['id']}"} for f in sin_comprobar(metricas)]
+
+
+def confianza_a_ensenar(analysis, dimensions) -> float | None:
+    """La guardada, con el tope si falto algo esencial.
+
+    Los analisis antiguos guardaron un 100 % aunque no se buscaran secretos.
+    """
+    if analysis.confidence_level is None:
+        return None
+    confianza = float(analysis.confidence_level)
+    if any(f["essential"] for f in sin_comprobar_de(analysis, dimensions)):
+        return min(confianza, CONFIANZA_SIN_ESENCIAL)
+    return confianza
+
+
+def esenciales_pendientes(analysis, dimensions) -> frozenset[str]:
+    """Que comprobaciones esenciales le faltan a un analisis guardado.
+
+    Dos analisis a los que no les falta lo mismo no son comparables: un
+    secreto que ayer se vio y hoy no se busco no esta resuelto, y la nota que
+    sube por eso no es una mejora.
+    """
+    return frozenset(
+        f["id"].removeprefix("codigo:") for f in sin_comprobar_de(analysis, dimensions) if f["essential"]
+    )
+
+
+def lo_encontro(comprobacion: str, hallazgo) -> bool:
+    """Si un hallazgo guardado salio de esa comprobacion esencial."""
+    if comprobacion == DEPENDENCIAS:
+        return hallazgo.type == "dependency"
+    titulo = hallazgo.title.lower()
+    return hallazgo.type == "security" and (
+        titulo.startswith("secreto expuesto") or "secretos expuestos" in titulo or "credenciales en archivos" in titulo
+    )
+
+
+def hay_codigo(metricas_por_dimension: dict[str, dict]) -> bool:
+    """False si no hay un solo archivo en los lenguajes que se reconocen.
+
+    Si el analizador de estructura fallo no se sabe, y se da por hecho que si:
+    un fallo nuestro no puede convertirse en "tu repositorio esta vacio".
+    """
+    estructura = metricas_por_dimension.get("maintainability") or {}
+    return estructura.get("code_file_count", 1) > 0
+
+
+def confianza_del_repositorio(results: list[AnalyzerResult]) -> float:
+    """Que parte de la nota descansa en algo que de verdad se comprobo (0 a 100).
+
+    Cada comprobacion pesa lo que su dimension pesa en la nota. Las que leen
+    codigo cuentan solo por la parte que saben leer. Antes se contaban cuantas
+    metricas habia, y un repositorio vacio llegaba al 100 %.
+    """
+    metricas: dict[str, dict] = {}
+    for r in results:
+        metricas.setdefault(r.dimension, {}).update(r.metrics)
+    if not hay_codigo(metricas):
+        return 0.0
+
+    cobertura = metricas.get("maintainability", {}).get("language_coverage") or {}
+    leido = cobertura.get("ratio", 1.0) * cobertura.get("read", 1.0)
+
+    total = 0.0
+    for dimension, peso in REPOSITORY_WEIGHTS.items():
+        suyas = [c for c in COMPROBACIONES if c.dimension == dimension]
+        hecho = sum(
+            c.peso * _hecha(c, metricas.get(dimension, {})) * (leido if c.lee_codigo else 1.0) for c in suyas
+        )
+        total += peso * hecho / sum(c.peso for c in suyas)
+
+    confianza = 100.0 * total
+    if any(f["essential"] for f in sin_comprobar(metricas)):
+        confianza = min(confianza, CONFIANZA_SIN_ESENCIAL)
+    return round(min(100.0, confianza), 2)

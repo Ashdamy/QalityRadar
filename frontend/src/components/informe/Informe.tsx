@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AvisoDeCobertura } from "@/components/AvisoDeCobertura";
+import { AvisoDeCobertura, AvisoSinComprobar } from "@/components/AvisoDeCobertura";
 import { AvisoDeCorrespondencia, CombinedPanel } from "@/components/CombinedPanel";
 import { Caracteristica, IndicadorDeSalud } from "@/components/DimensionesDetalle";
 import { Flecha } from "@/components/Flecha";
@@ -11,7 +11,14 @@ import { DetalleDeArreglo, ListaDeArreglos } from "@/components/informe/Arreglos
 import { ApiError, downloadAnalysisReport, shareAnalysis, type Analysis, type Arreglo } from "@/lib/api";
 import { COLOR_VEREDICTO, colorDeNota } from "@/lib/calificacion";
 import { dimensionLabel, esIndicadorDeSalud, splitDimensionName } from "@/lib/dimensiones";
-import { esGrave, idsGraves, puntosDe, simular, type Simulacion } from "@/lib/simulacion";
+import {
+  esGrave,
+  faltaEsencial,
+  idsGraves,
+  puntosDe,
+  simular,
+  type Simulacion,
+} from "@/lib/simulacion";
 
 const TIPO: Record<string, string> = {
   repository: "Repositorio",
@@ -40,16 +47,25 @@ export function tituloDelInforme(analysis: Analysis): string {
 function frase(analysis: Analysis, sinGraves: Simulacion): string {
   const arreglos = analysis.fixes ?? [];
   const graves = arreglos.filter(esGrave).length;
+  const tiene = graves === 1 ? "Tiene un problema grave." : `Tiene ${graves} problemas graves.`;
+  if (analysis.overall_score === null) {
+    const motivo =
+      analysis.analysis_type === "url"
+        ? "No pudimos medir lo suficiente, así que no ponemos nota."
+        : "No hay código que podamos leer, así que no ponemos nota.";
+    return arreglos.some((a) => a.severity === "critical") ? `Tiene un problema crítico. ${motivo}` : motivo;
+  }
   if (graves === 0) {
+    if (faltaEsencial(analysis)) {
+      return "No vimos problemas graves, pero quedan comprobaciones importantes sin hacer.";
+    }
     return arreglos.length === 0
       ? "No encontramos ningún problema en lo que medimos."
       : "No tiene problemas graves.";
   }
-  const ahora = Math.round(analysis.overall_score ?? 0);
-  const despues = Math.round(sinGraves.nota);
-  if (!analysis.simulable || despues <= ahora) {
-    return graves === 1 ? "Tiene un problema grave." : `Tiene ${graves} problemas graves.`;
-  }
+  const ahora = Math.round(analysis.overall_score);
+  const despues = sinGraves.nota === null ? ahora : Math.round(sinGraves.nota);
+  if (!analysis.simulable || despues <= ahora) return tiene;
   const cambia = sinGraves.nivel !== analysis.verdict?.nivel;
   return `Sin ${graves === 1 ? "el problema grave" : `los ${graves} problemas graves`} serían ${despues} puntos${
     cambia ? ` y «${sinGraves.etiqueta}»` : ""
@@ -206,12 +222,15 @@ function Filtro({
   nombre,
   problemas,
   nota,
+  incompleto = false,
   activo,
   onElegir,
 }: {
   nombre: string;
   problemas: number;
   nota?: number;
+  // Faltan comprobaciones: "Sin problemas" a secas diría más de lo que se sabe.
+  incompleto?: boolean;
   activo: boolean;
   onElegir: () => void;
 }) {
@@ -227,7 +246,13 @@ function Filtro({
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-medium">{nombre}</span>
         <span className="block text-[13px] text-text/70">
-          {problemas === 0 ? "Sin problemas" : problemas === 1 ? "1 problema" : `${problemas} problemas`}
+          {problemas === 0
+            ? incompleto
+              ? "Sin problemas a la vista"
+              : "Sin problemas"
+            : problemas === 1
+              ? "1 problema"
+              : `${problemas} problemas`}
         </span>
       </span>
       {nota !== undefined && (
@@ -263,8 +288,14 @@ export function Informe({
   const lista = useRef<HTMLElement>(null);
 
   const sinGraves = useMemo(() => simular(analysis, new Set(idsGraves(arreglos))), [analysis, arreglos]);
+  const sinNota = analysis.overall_score === null;
+  const incompleto = faltaEsencial(analysis);
+  // Sin nota no hay puntos que prometer.
   const puntos = useMemo(
-    () => (analysis.simulable ? new Map(arreglos.map((a) => [a.id, puntosDe(analysis, a)])) : null),
+    () =>
+      analysis.simulable && analysis.overall_score !== null
+        ? new Map(arreglos.map((a) => [a.id, puntosDe(analysis, a)]))
+        : null,
     [analysis, arreglos],
   );
 
@@ -319,7 +350,9 @@ export function Informe({
       conTitulo={hayPanel}
     />
   );
-  const desglose = caracteristica && <Caracteristica dimension={caracteristica} />;
+  // Sin código no se midió: un "0 de 100" contradiría al "No evaluable".
+  const medida = !sinNota || splitDimensionName(caracteristica?.name ?? "").origin === "produccion";
+  const desglose = caracteristica && medida && <Caracteristica dimension={caracteristica} />;
 
   return (
     <div className="flex flex-1 flex-col lg:grid lg:grid-cols-[290px_minmax(0,1fr)] min-[72.5rem]:grid-cols-[290px_minmax(0,1fr)_400px] min-[100rem]:grid-cols-[320px_minmax(0,1fr)_500px]">
@@ -350,9 +383,16 @@ export function Informe({
             >
               <p className="flex items-baseline gap-2">
                 <span className="text-[68px] font-bold leading-none tracking-[-0.04em] tabular-nums">
-                  {Math.round(analysis.overall_score ?? 0)}
+                  {analysis.overall_score === null ? (
+                    <>
+                      <span aria-hidden="true">—</span>
+                      <span className="sr-only">Sin nota</span>
+                    </>
+                  ) : (
+                    Math.round(analysis.overall_score)
+                  )}
                 </span>
-                <span className="text-[15px] font-medium">de 100</span>
+                {!sinNota && <span className="text-[15px] font-medium">de 100</span>}
               </p>
               {veredicto && (
                 <h2 className="text-[19px] font-bold leading-[1.25]">
@@ -378,8 +418,14 @@ export function Informe({
             )}
             {analysis.previous && (
               <p className="mt-1 text-[14px] leading-[1.5] text-text/80">
-                El análisis anterior, del {fecha(analysis.previous.created_at)}, sacó{" "}
-                {Math.round(analysis.previous.score)}.
+                El análisis anterior, del {fecha(analysis.previous.created_at)},{" "}
+                {analysis.previous.score === null
+                  ? "no tiene nota."
+                  : `sacó ${Math.round(analysis.previous.score)}${
+                      analysis.previous.comparable === false
+                        ? ", pero no se comprobó lo mismo: las notas no se pueden comparar."
+                        : "."
+                    }`}
                 {analysis.repository_id && analysis.analysis_type === "repository" && (
                   <>
                     {" "}
@@ -399,6 +445,7 @@ export function Informe({
             <Filtro
               nombre="Todo el informe"
               problemas={arreglos.length}
+              incompleto={incompleto}
               activo={filtro === null}
               onElegir={() => filtrar(null)}
             />
@@ -413,7 +460,9 @@ export function Informe({
                       // Sin el origen: en el combinado ya lo dice el título.
                       nombre={dimensionLabel(splitDimensionName(d.name).base)}
                       problemas={deLaCaracteristica(d.name).length}
-                      nota={d.score}
+                      // Sin código no se midió nada; en el combinado, la web sí.
+                      nota={sinNota && origen !== "produccion" ? undefined : d.score}
+                      incompleto={incompleto}
                       activo={filtro === d.name}
                       onElegir={() => filtrar(d.name)}
                     />
@@ -438,13 +487,16 @@ export function Informe({
 
         {analysis.combined && <AvisoDeCorrespondencia combined={analysis.combined} />}
         <AvisoDeCobertura texto={analysis.coverage_notice} />
+        <AvisoSinComprobar comprobaciones={analysis.unchecked} />
 
         {visibles.length > 0 ? (
           <>
             <p className="-mt-2 text-[14px] leading-[1.5] text-text/70">
-              {puntos
-                ? `El número es lo que sube la nota con cada arreglo.${avisoDeTope(arreglos)}`
-                : "No se puede calcular cuánto suma cada arreglo en este análisis. Si lo repites, quizá sí."}
+              {sinNota
+                ? "Como no hay nota, no calculamos cuánto sumaría cada arreglo."
+                : puntos
+                  ? `El número es lo que sube la nota con cada arreglo.${avisoDeTope(arreglos)}`
+                  : "No se puede calcular cuánto suma cada arreglo en este análisis. Si lo repites, quizá sí."}
             </p>
             <ListaDeArreglos
               arreglos={visibles}
@@ -457,7 +509,11 @@ export function Informe({
           </>
         ) : (
           <p className="rounded-[10px] bg-surface p-4 text-[15px] leading-[1.55]">
-            No encontramos ningún problema en lo que medimos.
+            {incompleto
+              ? "No vimos problemas en lo que medimos, pero faltan comprobaciones importantes: no significa que esté todo bien."
+              : sinNota
+                ? "No hay arreglos que proponer, pero tampoco pudimos puntuar el proyecto."
+                : "No encontramos ningún problema en lo que medimos."}
           </p>
         )}
 
@@ -493,9 +549,11 @@ export function Informe({
             <IndicadorDeSalud dimensions={analysis.dimensions} />
             <p className="text-[13.5px] leading-[1.6] text-text/70">
               {cobertura(analysis)}
-              {analysis.confidence_level !== null &&
+              {!sinNota &&
+                analysis.confidence_level !== null &&
                 ` La confianza de la medición es del ${analysis.confidence_level.toFixed(0)} %.`}{" "}
-              La nota se basa en ISO/IEC 25010:2023, pero no es una certificación oficial.
+              {sinNota ? "La evaluación" : "La nota"} se basa en ISO/IEC 25010:2023, pero no es una
+              certificación oficial.
             </p>
           </div>
         )}

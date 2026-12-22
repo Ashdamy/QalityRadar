@@ -106,7 +106,7 @@ def test_analyze_without_token_is_rejected(user_with_repo):
 
 
 @git_available
-def test_full_pipeline_produces_a_real_score(user_with_repo):
+def test_el_recorrido_completo_de_un_repositorio_sin_codigo(user_with_repo):
     """Corre el pipeline completo contra un repositorio publico real."""
     from app.services.analysis_service import run_repository_analysis
 
@@ -132,8 +132,9 @@ def test_full_pipeline_produces_a_real_score(user_with_repo):
     try:
         analysis = db.get(Analysis, analysis_id)
         assert analysis.status == "completed", f"estado {analysis.status}: {analysis.error_message}"
-        assert analysis.overall_score is not None
-        assert 0 <= float(analysis.overall_score) <= 100
+        # Hello-World es un README suelto: no hay codigo, luego no hay nota.
+        assert analysis.overall_score is None
+        assert analysis.confidence_level is None
         assert len(analysis.commit_hash) == 40
         assert analysis.raw_data
 
@@ -152,8 +153,9 @@ def test_full_pipeline_produces_a_real_score(user_with_repo):
         assert len(dimensions) == len({d.name for d in dimensions})
 
         findings = db.scalars(select(Finding).where(Finding.analysis_id == analysis_id)).all()
-        # Hello-World no tiene tests ni licencia: los hallazgos son reales.
+        # Le falta la licencia, pero sin codigo no se le piden pruebas.
         assert len(findings) > 0
+        assert "test_coverage" not in {f.type for f in findings}
     finally:
         db.close()
 
@@ -227,7 +229,8 @@ def test_get_analysis_returns_the_result(user_with_repo):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "completed"
-    assert 0 <= body["overall_score"] <= 100
+    assert body["overall_score"] is None
+    assert body["verdict"]["nivel"] == "no_evaluable"
     assert len(body["dimensions"]) == 6
     assert body["findings"]
     # Los hallazgos llegan ordenados por gravedad, lo mas grave primero.

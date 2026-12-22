@@ -314,6 +314,8 @@ export interface Analysis {
   combined: Combined | null;
   // Si la calidad del código solo pudo analizarse en parte del proyecto.
   coverage_notice?: string | null;
+  // Comprobaciones que no se hicieron; vacío si todo fue bien.
+  unchecked?: SinComprobar[];
   // Nulo mientras el análisis no haya terminado bien.
   verdict?: Veredicto | null;
   // Solo en análisis de URL con la medición en navegador activada.
@@ -325,11 +327,22 @@ export interface Analysis {
   target_url?: string | null;
   // Solo para quien es dueño del análisis; nulos en un informe compartido.
   repository_id?: string | null;
-  previous?: { score: number; created_at: string } | null;
+  // comparable es false si no se comprobó lo mismo en los dos.
+  previous?: { score: number | null; created_at: string; comparable?: boolean } | null;
+}
+
+export interface SinComprobar {
+  // En el combinado, los del repositorio llevan el prefijo "codigo:".
+  id: string;
+  label: string;
+  // Sin ella nunca se puede dar "apto".
+  essential: boolean;
+  detail: string;
 }
 
 export interface Veredicto {
-  nivel: "apto" | "apto_condicionado" | "no_apto";
+  // "no_evaluable": terminó, pero sin nada que puntuar (no hay nota).
+  nivel: "apto" | "apto_condicionado" | "no_apto" | "no_evaluable";
   etiqueta: string;
   provisional: boolean;
   motivos: string[];
@@ -356,6 +369,8 @@ export interface TimelineEntry {
   commit_message: string | null;
   created_at: string;
   delta: number | null;
+  // false si no se comprobó lo mismo que en el último análisis.
+  comparable?: boolean;
 }
 
 export interface Progress {
@@ -383,8 +398,9 @@ export interface Comparison {
   analysis_2_id: string;
   previous_score: number | null;
   current_score: number | null;
-  score_delta: number;
-  trend: "mejorando" | "empeorando" | "estable";
+  // Nulo si falta una nota o si no se comprobó lo mismo en los dos.
+  score_delta: number | null;
+  trend: "mejorando" | "empeorando" | "estable" | "sin_nota" | "no_comparable";
   summary_text: string | null;
   summary_source: string | null;
   improvements: Change[];

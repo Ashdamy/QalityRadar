@@ -36,11 +36,12 @@ class SecretsScanAnalyzer:
             [
                 "sh",
                 "-c",
-                # Gitleaks devuelve codigo 1 cuando encuentra secretos, que no
-                # es un error: se ignora el codigo y se lee el informe.
+                # Con `--exit-code 0`, encontrar secretos no es un error y
+                # cualquier otro codigo si: se devuelve tal cual. Antes un
+                # Gitleaks que se caia pasaba por "cero secretos".
                 f"gitleaks detect --source /repo --no-git --report-format json "
                 f"--report-path {REPORT_PATH} --exit-code 0 >/dev/null 2>&1; "
-                f"cat {REPORT_PATH} 2>/dev/null || echo '[]'",
+                f"codigo=$?; cat {REPORT_PATH} 2>/dev/null; exit $codigo",
             ],
             repo_dir,
             timeout_seconds=GITLEAKS_TIMEOUT_SECONDS,
@@ -52,14 +53,15 @@ class SecretsScanAnalyzer:
                 metrics={"secret_scan_status": "timeout", "secret_scan_available": False},
                 findings=[],
             )
-        if result.exit_code != 0:
+        leaks = _parse_report(result.stdout)
+        completo = result.exit_code == 0
+        # Si se quedo a medias pero ya habia encontrado algo, eso se ensena.
+        if not completo and not leaks:
             return AnalyzerResult(
                 dimension="security",
                 metrics={"secret_scan_status": "error", "secret_scan_available": False},
                 findings=[],
             )
-
-        leaks = _parse_report(result.stdout)
         if leaks is None:
             return AnalyzerResult(
                 dimension="security",
@@ -73,8 +75,8 @@ class SecretsScanAnalyzer:
         de_prueba = [l for l in leaks if es_material_ficticio(_strip_container_prefix(l.get("File")))]
 
         metrics = {
-            "secret_scan_status": "ok",
-            "secret_scan_available": True,
+            "secret_scan_status": "ok" if completo else "partial",
+            "secret_scan_available": completo,
             # El recuento que puntua excluye el material de prueba.
             "leaked_secret_count": len(reales),
             "test_fixture_secret_count": len(de_prueba),
@@ -155,10 +157,13 @@ def _strip_container_prefix(file_path: str | None) -> str | None:
 
 
 def _parse_report(stdout: str) -> list[dict] | None:
-    """Gitleaks escribe JSON; devuelve None si la salida no es interpretable."""
+    """Gitleaks escribe JSON; devuelve None si la salida no es interpretable.
+
+    Vacia tampoco lo es: sin secretos escribe `[]`, nunca nada.
+    """
     text = stdout.strip()
     if not text:
-        return []
+        return None
     try:
         data = json.loads(text)
     except json.JSONDecodeError:

@@ -10,6 +10,11 @@ Reglas, gana el caso mas severo:
 - No apto: nota menor de 40, o algun hallazgo critico.
 - Apto condicionado: nota entre 40 y 59, o algun hallazgo alto.
 - Apto: nota de 60 o mas y ningun hallazgo alto ni critico.
+- No evaluable: el analisis termino sin nota porque no hay codigo que leer. Un
+  hallazgo critico sigue siendo no apto.
+
+Sin una comprobacion esencial (secretos o vulnerabilidades) nunca es apto: se
+queda en condicionado y provisional, porque "no se miro" no es "no hay".
 
 Es provisional si la confianza es menor del 50 % o si la calidad del codigo
 solo se pudo analizar en parte (cobertura parcial de lenguajes): el nivel no
@@ -25,6 +30,7 @@ from collections import Counter
 APTO = "apto"
 APTO_CONDICIONADO = "apto_condicionado"
 NO_APTO = "no_apto"
+NO_EVALUABLE = "no_evaluable"
 
 NOTA_APTO = 60.0
 NOTA_CONDICIONADO = 40.0
@@ -34,7 +40,12 @@ TITULO_COBERTURA_PARCIAL = "Cobertura parcial de lenguajes"
 
 TEXTO_FIJO = "Indicador interno basado en ISO/IEC 25010. No constituye una certificación oficial."
 
-ETIQUETAS = {APTO: "Apto", APTO_CONDICIONADO: "Apto condicionado", NO_APTO: "No apto"}
+ETIQUETAS = {
+    APTO: "Apto",
+    APTO_CONDICIONADO: "Apto condicionado",
+    NO_APTO: "No apto",
+    NO_EVALUABLE: "No evaluable",
+}
 
 # Area en la que cae cada tipo de hallazgo, para que el motivo diga donde mirar.
 _AREA = {
@@ -68,11 +79,32 @@ def _motivos_por_hallazgos(hallazgos, severidad: str) -> list[str]:
     ]
 
 
-def calcular_veredicto(nota: float | None, hallazgos, confianza: float | None) -> dict | None:
+SIN_CODIGO = (
+    "No hay código en los lenguajes que sabemos leer, así que no ponemos nota: "
+    "un número bajo diría que está mal, y no es eso"
+)
+
+
+def veredicto_sin_nota(hallazgos) -> dict:
+    """El de un analisis terminado que no tiene nota."""
+    criticos = _motivos_por_hallazgos(hallazgos, "critical")
+    nivel = NO_APTO if criticos else NO_EVALUABLE
+    return {
+        "nivel": nivel,
+        "etiqueta": ETIQUETAS[nivel],
+        "provisional": False,
+        "motivos": [*criticos, SIN_CODIGO],
+    }
+
+
+def calcular_veredicto(
+    nota: float | None, hallazgos, confianza: float | None, faltan: list[dict] | None = None
+) -> dict | None:
     """Devuelve {nivel, etiqueta, provisional, motivos}, o None si no hay nota.
 
     `hallazgos` son objetos con `severity`, `type` y `title` (filas de la
-    tabla `findings` o FindingData).
+    tabla `findings` o FindingData). `faltan` es lo que quedo sin comprobar
+    (ver `comprobaciones.sin_comprobar`).
     """
     if nota is None:
         return None
@@ -87,10 +119,14 @@ def calcular_veredicto(nota: float | None, hallazgos, confianza: float | None) -
     else:
         nivel = APTO
 
+    esenciales = [f for f in faltan or [] if f["essential"]]
+    if nivel == APTO and esenciales:
+        nivel = APTO_CONDICIONADO
+
     legible = _nota_legible(nota)
     if nota >= NOTA_APTO:
         motivo_nota = f"La nota global es {legible}, igual o superior a 60"
-        if not criticos and not altos:
+        if not criticos and not altos and not esenciales:
             motivo_nota += ", y no hay hallazgos altos ni críticos"
     elif nota >= NOTA_CONDICIONADO:
         motivo_nota = f"La nota global es {legible}, entre 40 y 59"
@@ -98,7 +134,8 @@ def calcular_veredicto(nota: float | None, hallazgos, confianza: float | None) -
         motivo_nota = f"La nota global es {legible}, por debajo de 40"
     motivos = [motivo_nota, *criticos, *altos]
 
-    provisional = False
+    provisional = bool(esenciales)
+    motivos.extend(f["detail"].rstrip(".") for f in esenciales)
     if confianza is None or float(confianza) < CONFIANZA_MINIMA:
         provisional = True
         motivos.append(

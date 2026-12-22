@@ -28,7 +28,7 @@ export function EvolutionChart({ entries }: { entries: TimelineEntry[] }) {
   if (points.length < 2) {
     return (
       <p className="py-10 text-center text-[13.5px] text-faint">
-        Hace falta al menos un segundo análisis para ver la evolución.
+        Hacen falta al menos dos análisis con nota para ver la evolución.
       </p>
     );
   }

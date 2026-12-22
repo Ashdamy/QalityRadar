@@ -59,7 +59,7 @@ def _analisis(user_id, repo_id, lenguaje, notas, *, estado="completed", hace_dia
     try:
         analisis = Analysis(
             id=uuid.uuid4(), user_id=user_id, repository_id=repo_id, analysis_type=tipo,
-            status=estado, created_at=datetime.now(timezone.utc) - timedelta(days=hace_dias),
+            status=estado, overall_score=50, created_at=datetime.now(timezone.utc) - timedelta(days=hace_dias),
         )
         db.add(analisis)
         db.flush()

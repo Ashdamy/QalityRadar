@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 # Una sola tabla de nombres para todo el producto; history.py la reexporta.
+from app.services.comprobaciones import esenciales_pendientes, lo_encontro
 from app.services.iso25010 import DIMENSION_LABELS
 from app.utils.texto import sin_tildes
 
@@ -59,6 +60,18 @@ def find_previous_analysis(db: Session, analysis: Analysis) -> Analysis | None:
     ).first()
 
 
+def pendientes_de(db: Session, analysis: Analysis) -> frozenset[str]:
+    dimensiones = db.scalars(select(Dimension).where(Dimension.analysis_id == analysis.id)).all()
+    return esenciales_pendientes(analysis, dimensiones)
+
+
+def notas_comparables(db: Session, previous: Analysis, current: Analysis) -> bool:
+    """Las dos notas existen y salen de haber comprobado lo mismo."""
+    if previous.overall_score is None or current.overall_score is None:
+        return False
+    return pendientes_de(db, previous) == pendientes_de(db, current)
+
+
 def compare_analyses(db: Session, previous: Analysis, current: Analysis) -> ComparisonOutcome:
     """Crea la comparacion entre dos analisis y persiste sus diferencias."""
 
@@ -76,8 +89,12 @@ def compare_analyses(db: Session, previous: Analysis, current: Analysis) -> Comp
             regressions=existing.regressions_count,
         )
 
+    # Si a alguno le falta la nota o no se comprobo lo mismo, no se comparan
+    # puntuaciones ni dimensiones; los hallazgos si.
+    con_nota = notas_comparables(db, previous, current)
+
     previous_dims = _dimensions_by_name(db, previous.id)
-    current_dims = _dimensions_by_name(db, current.id)
+    current_dims = _dimensions_by_name(db, current.id) if con_nota else {}
 
     mejoras: list[tuple[str, float, float, float, str]] = []
     regresiones: list[tuple[str, float, float, float, str, str]] = []
@@ -113,9 +130,17 @@ def compare_analyses(db: Session, previous: Analysis, current: Analysis) -> Comp
             )
 
     resueltos, nuevos = _diff_findings(db, previous.id, current.id)
+    # Lo que hoy no se busco no esta resuelto, aunque ya no salga.
+    sin_mirar = pendientes_de(db, current)
+    resueltos = [f for f in resueltos if not any(lo_encontro(c, f) for c in sin_mirar)]
+    # Y lo que antes no se buscaba no es nuevo: puede llevar ahi desde siempre.
+    sin_mirar_antes = pendientes_de(db, previous)
+    nuevos = [f for f in nuevos if not any(lo_encontro(c, f) for c in sin_mirar_antes)]
 
-    score_delta = round(
-        float(current.overall_score or 0) - float(previous.overall_score or 0), 2
+    # La columna no admite nulos: sin nota se guarda 0, y quien lo muestre debe
+    # mirar las notas de los analisis, no este campo.
+    score_delta = (
+        round(float(current.overall_score) - float(previous.overall_score), 2) if con_nota else 0.0
     )
     comparison = AnalysisComparison(
         id=uuid.uuid4(),
