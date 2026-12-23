@@ -78,15 +78,41 @@ def _stubs_de_python(text: str) -> tuple[list[str | None], set[str]]:
     return stubs, bases
 
 
+_ABRE_CLASE = re.compile(r"[^{};]*\{")
+_TROZOS_Y_LLAVES = re.compile(_TROZOS.pattern + r"|(?P<llave>[{}])")
+
+
+def _cierres(text: str) -> dict[int, int]:
+    """Donde se cierra cada llave, en una sola pasada."""
+    abiertas: list[int] = []
+    cierres: dict[int, int] = {}
+    for m in _TROZOS_Y_LLAVES.finditer(text):
+        if m["llave"] == "{":
+            abiertas.append(m.start())
+        elif m["llave"] and abiertas:
+            cierres[abiertas.pop()] = m.end()
+    return cierres
+
+
+def _ambitos(text: str, clases: list[re.Match]) -> list[tuple[re.Match, int]]:
+    """Cada clase con su final. En un lenguaje sin llaves, el del archivo."""
+    cierres = _cierres(text)
+    abre = ((c, _ABRE_CLASE.match(text, c.end())) for c in clases)
+    return [(c, cierres.get(a.end() - 1, len(text)) if a else len(text)) for c, a in abre]
+
+
 def _stubs_de_otros(text: str) -> tuple[list[str | None], set[str]]:
     clases = list(_CLASE.finditer(text))
     bases = {c[3].split(".")[-1] for c in clases if c[3]}
+    if _STUB.search(text) is None:
+        return [], bases
+    ambitos = _ambitos(text, clases)
     comentarios = [m.span() for m in _TROZOS.finditer(text) if m.lastgroup == "comentario"]
     stubs: list[str | None] = []
     for m in _STUB.finditer(text):
         if any(a <= m.start() < b for a, b in comentarios):
             continue
-        dentro = next((c for c in reversed(clases) if c.start() < m.start()), None)
+        dentro = next((c for c, fin in reversed(ambitos) if c.start() < m.start() < fin), None)
         if dentro is None or not dentro[1]:  # en una clase abstracta es lo normal
             stubs.append(dentro[2] if dentro else None)
     return stubs, bases

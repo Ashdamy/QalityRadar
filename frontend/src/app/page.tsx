@@ -71,7 +71,7 @@ const DIMENSIONES = [
 ];
 
 const CALIBRACION = [
-  { proyecto: "axios/axios", nota: 97 },
+  { proyecto: "axios/axios", nota: 96 },
   { proyecto: "pallets/flask", nota: 88 },
   { proyecto: "OWASP/NodeGoat", nota: 30 },
 ];

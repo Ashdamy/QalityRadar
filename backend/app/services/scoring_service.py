@@ -448,6 +448,8 @@ def _fiabilidad(m: dict) -> dict[str, Criterio]:
         return {}
     libreria = m.get("is_library", False)
     con_pruebas = m.get("test_file_count", 0) > 0
+    # Capturar bien los errores solo es un merito si se captura alguno.
+    captura = m.get("error_handling_ratio", 0.0) > 0
     return {
         "Ausencia de fallos": _grupo(
             _si(con_pruebas, 12),
@@ -461,8 +463,8 @@ def _fiabilidad(m: dict) -> dict[str, Criterio]:
         ),
         "Tolerancia a fallos": _grupo(
             _tramos(m.get("error_handling_ratio", 0.0), [(0.05, 5), (0.15, 10), (0.30, 14)]),
-            _tramos(-m.get("silent_catch_ratio", 0.0), [(-0.10, 2), (-0.05, 5), (0.0, 8)]),
-            _si(m.get("bare_except_count", 0) == 0, 4),
+            _tramos(-m.get("silent_catch_ratio", 0.0), [(-0.10, 2), (-0.05, 5), (0.0, 8)], aplica=captura),
+            _si(m.get("bare_except_count", 0) == 0, 4, aplica=captura),
             _si(m.get("uses_timeouts", False), 2, aplica=not libreria),
             _si(m.get("uses_retries", False), 2, aplica=not libreria),
         ) if leido else _NO_APLICA,

@@ -34,6 +34,8 @@ _EJECUTA_PRUEBAS = re.compile(
     r"|\b(mvn|mvnw|gradle|gradlew)\b[^\n]*\b(test|check|verify|build|install|package)\b"
     r"|\bscripts?/\S*test"
 )
+# Compila saltandose las pruebas a proposito.
+_SIN_PRUEBAS = re.compile(r"^.*(?:-dskiptests(?!=false)|-dmaven\.test\.skip(?!=false)|\s-x\s+\S*test).*$", re.MULTILINE)
 # La misma prueba en varias versiones o sistemas.
 _MATRIZ = re.compile(r"^\s*(matrix|parallel)\s*:", re.MULTILINE)
 LINT_KEYWORDS = ("lint", "eslint", "ruff", "flake8", "rubocop", "golangci", "prettier", "black")
@@ -67,8 +69,9 @@ class CicdAnalyzer:
                     detected.append(system)
                     config_texts.append(_read(target))
 
-        blob = "\n".join(config_texts).lower()
-        runs_tests = _EJECUTA_PRUEBAS.search(blob) is not None
+        # Lo comentado no se ejecuta.
+        blob = re.sub(r"(^|\s)#[^\n]*", r"\1", "\n".join(config_texts).lower())
+        runs_tests = _EJECUTA_PRUEBAS.search(_SIN_PRUEBAS.sub("", blob)) is not None
         runs_lint = any(k in blob for k in LINT_KEYWORDS)
         has_deploy = any(k in blob for k in DEPLOY_KEYWORDS)
 

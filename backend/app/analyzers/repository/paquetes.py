@@ -19,7 +19,7 @@ from pathlib import Path, PurePosixPath
 from app.analyzers.base import archivos_del_repositorio, leer_texto
 from app.analyzers.repository.rutas import DIRECTORIOS_DE_EJEMPLO, DIRECTORIOS_DE_PRUEBA
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
-from app.analyzers.repository.tipo_de_proyecto import es_libreria
+from app.analyzers.repository.tipo_de_proyecto import declara_lo_que_instala
 
 # Un package-lock.json pasa con facilidad del mega que basta para el codigo.
 MAX_BYTES_DE_BLOQUEO = 10_000_000
@@ -346,7 +346,7 @@ def _de_requirements(ruta: str, path: Path, archivos: dict[str, Path]) -> list[P
     # Lo que instala quien usa una libreria va en su `pyproject.toml` o su
     # `setup.py`; el `requirements.txt` es para quien la programa.
     dev = _REQUISITOS_DE_DESARROLLO.search(PurePosixPath(ruta).name) is not None or (
-        "/" not in ruta and es_libreria(path.parent)
+        "/" not in ruta and declara_lo_que_instala(path.parent)
     )
     paquetes = [_de_requisito(linea, dev=dev, archivo=ruta) for linea in _lineas(leer_texto(path))]
     return [p for p in paquetes if p]

@@ -268,6 +268,9 @@ def test_manejo_errores_capturas_silenciosas(
         ("curl-auth-header", "your-api-key", 'curl --header "X-Api-Key: your-api-key"', True),
         ("generic-api-key", "OPSGENIE_ENABLED=True", "NTFY_SH_TOKEN=\nOPSGENIE_ENABLED=True", True),
         ("generic-api-key", "bdd335500c81ba1f279f9dd8198d", 'secret = "bdd335500c81ba1f279f9dd8198d"', False),
+        ("generic-api-key", "correct-horse-battery-staple", 'k="correct-horse-battery-staple"', False),
+        ("generic-api-key", "987654-123456-789012", 'k="987654-123456-789012"', False),
+        ("generic-api-key", "sk_live_98x7z6a5b4", "API_KEY=sk_live_98x7z6a5b4\nEMPTY=\nNEXT=1", False),
         ("generic-api-key", "a8f5-k2Jd9-qPz81", 'key = "a8f5-k2Jd9-qPz81"', False),
         # Una regla que si reconoce el formato no se descarta nunca.
         ("aws-access-token", "clave_de_aws", "clave_de_aws", False),
@@ -307,5 +310,88 @@ def test_el_requirements_de_una_libreria_es_para_programarla(tmp_path):
 
     _escribir(tmp_path, "requirements.txt", "cryptography==41.0.0\n")
     assert [p.dev for p in recoger_paquetes(tmp_path)] == [False]
-    _escribir(tmp_path, "pyproject.toml", '[build-system]\nrequires = ["hatchling"]\n[project]\nname = "x"\n')
+    _escribir(tmp_path, "pyproject.toml", '[build-system]\nrequires = ["hatchling"]\n[project]\nname = "x"\ndependencies = []\n')
     assert [p.dev for p in recoger_paquetes(tmp_path)] == [True]
+
+
+# --- atajos: nada de esto mejora el proyecto, asi que no puede subir la nota ---
+
+
+@pytest.mark.parametrize(
+    "linea,real",
+    [
+        ("API_KEY=9x2K_exchange_prod_78aF3m", True),
+        ("JWT_SECRET=prod_stripe_secret", True),
+        ("DB_PASSWORD=test9f8a7b6c5d4e", True),
+        ("DATABASE_URL=postgres://app:R3alP4ss99@db.prod.com/main", True),
+        ("DB_PASSWORD='ab #9f8a7b'", True),
+        ("SECRET_KEY=changethis", False),
+        ("DB_PASSWORD=  # ponla aqui", False),
+        ("DATABASE_URL=postgres://postgres:postgres@localhost/x", False),
+    ],
+)
+def test_un_env_versionado_con_claves_reales_se_reconoce(tmp_path, linea, real):
+    from app.analyzers.repository.security_basics import _con_valores_reales
+
+    _escribir(tmp_path, ".env", linea + "\n")
+    assert _con_valores_reales(tmp_path, [".env"]) is real
+
+
+@pytest.mark.parametrize(
+    "archivos",
+    [
+        {"setup.py": ""},
+        {"setup.py": "from setuptools import setup\nsetup(name='x')\n", "docker/Dockerfile": "FROM python\n"},
+        {"composer.json": '{"name": "a/b"}', "index.php": "<?php\n"},
+        {"package.json": '{"name": "assets", "main": "x.js"}', "app.py": "import flask\n"},
+    ],
+)
+def test_una_aplicacion_no_pasa_por_libreria(tmp_path, archivos):
+    from app.analyzers.repository.tipo_de_proyecto import es_libreria
+
+    for ruta, texto in archivos.items():
+        _escribir(tmp_path, ruta, texto)
+    assert es_libreria(tmp_path) is False
+
+
+@pytest.mark.parametrize(
+    "orden,prueba",
+    [
+        ("mvn clean package -DskipTests", False),
+        ("gradle build -x test", False),
+        ("echo hola # pytest", False),
+        ("mvn verify", True),
+        ("pytest -q", True),
+    ],
+)
+def test_el_ci_prueba_solo_si_ejecuta_las_pruebas(tmp_path, orden, prueba):
+    from app.analyzers.repository.cicd import CicdAnalyzer
+
+    _escribir(tmp_path, ".github/workflows/ci.yml", f"jobs:\n  a:\n    steps:\n      - run: {orden}\n")
+    assert CicdAnalyzer().analyze(tmp_path).metrics["ci_runs_tests"] is prueba
+
+
+def test_un_docs_vacio_no_es_un_manual(tmp_path):
+    from app.analyzers.repository.documentation import DocumentationAnalyzer
+
+    _escribir(tmp_path, "docs/a.md", "")
+    assert DocumentationAnalyzer().analyze(tmp_path).metrics["has_docs_folder"] is False
+
+
+def test_una_clase_abstracta_no_tapa_lo_que_viene_despues(tmp_path):
+    _escribir(tmp_path, "a.js", 'abstract class Foo {}\nfunction bar() {\n  throw new Error("not implemented");\n}\n')
+    assert CompletenessAnalyzer().analyze(tmp_path).metrics["unimplemented_stub_count"] == 1
+
+
+def test_any_no_cuenta_como_tipo(tmp_path):
+    from app.analyzers.repository.code_quality import CodeQualityAnalyzer
+
+    _escribir(tmp_path, "a.ts", "function f(x: any) {\n  return x;\n}\n")
+    assert CodeQualityAnalyzer().analyze(tmp_path).metrics["type_annotation_ratio"] == 0
+
+
+def test_no_capturar_nada_no_suma_en_fiabilidad():
+    from app.services.scoring_service import score_dimension
+
+    vacio = {"code_files_scanned": 5, "error_handling_ratio": 0.0, "test_file_count": 0}
+    assert score_dimension("reliability", vacio, []) == 0

@@ -44,6 +44,9 @@ _JS_COMMENT = re.compile(r"^\s*(//|/\*|\*)")
 _TS_TYPE_HINT = re.compile(r":\s*(string|number|boolean|void|Promise|[A-Z]\w+)")
 
 
+_ANY = re.compile(r"(?::|\bas|<)\s*any\b|@ts-(?:ignore|nocheck)")
+
+
 class CodeQualityAnalyzer:
     name = "code_quality"
 
@@ -107,8 +110,10 @@ class CodeQualityAnalyzer:
                 if suffix in OTROS_CON_LLAVES:
                     stats["total_functions"] = stats["annotated_functions"] = 0
                 elif suffix in (".ts", ".tsx"):
-                    # En TypeScript todo tiene tipo, escrito o deducido.
-                    stats["annotated_functions"] = stats["annotatable_functions"] = stats["total_functions"]
+                    # En TypeScript todo tiene tipo, escrito o deducido, menos
+                    # donde se renuncia a el con `any`.
+                    total = stats["annotatable_functions"] = stats["total_functions"]
+                    stats["annotated_functions"] = max(0, total - len(_ANY.findall(text)))
                 else:
                     stats["annotated_functions"] = 0
 

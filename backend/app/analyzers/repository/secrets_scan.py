@@ -150,7 +150,15 @@ class SecretsScanAnalyzer:
 # Estas dos reglas no reconocen el formato de ningun proveedor: ven un texto
 # largo junto a una palabra como `token` o `key`.
 _REGLAS_QUE_ADIVINAN = frozenset({"generic-api-key", "curl-auth-header"})
-_PALABRAS = re.compile(r"(?:[A-Za-z]{2,}|\d{1,8})(?:[_\-. ](?:[A-Za-z]+|\d{1,8}))+")
+# Una migracion de Django, o un texto que dice el mismo que hay que cambiarlo.
+# Que este hecho de palabras no basta: `correct-horse-battery` es una clave.
+_NO_ES_CLAVE = re.compile(
+    r"\d{4}_[a-z0-9]+(?:_[a-z0-9]+)*"
+    r"|(?:your|my)[_\- ](?:[a-z]+[_\- ])*(?:key|token|secret|password)(?:[_\- ]here)?"
+    r"|(?:change|replace)[_\- ]?(?:me|this)",
+    re.IGNORECASE,
+)
+_OTRA_VARIABLE = re.compile(r"[A-Z][A-Z0-9_]*=\S*")
 
 
 def _gravedad(leak: dict) -> str:
@@ -159,16 +167,17 @@ def _gravedad(leak: dict) -> str:
 
 
 def _es_un_nombre(leak: dict) -> bool:
-    """`0018_remove_ping_body` o `your-api-key` son palabras, no una clave.
+    """`0018_remove_ping_body` o `your-api-key` no son una clave.
 
     Tampoco lo es una variable vacia cuyo "valor" es la linea siguiente.
     """
     if leak.get("RuleID") not in _REGLAS_QUE_ADIVINAN:
         return False
     secreto = (leak.get("Secret") or "").strip()
-    if _PALABRAS.fullmatch(secreto):
+    if _NO_ES_CLAVE.fullmatch(secreto):
         return True
-    return re.search(r"=[ \t]*\r?\n\s*[A-Z][A-Z0-9_]*=", leak.get("Match") or "") is not None
+    vacia = re.search(r"=[ \t]*\r?\n\s*" + re.escape(secreto), leak.get("Match") or "")
+    return vacia is not None and _OTRA_VARIABLE.fullmatch(secreto) is not None
 
 
 def _strip_container_prefix(file_path: str | None) -> str | None:

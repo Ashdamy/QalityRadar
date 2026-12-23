@@ -14,6 +14,7 @@ ARCHITECTURE_NAMES = ("ARCHITECTURE.md", "DESIGN.md", "docs/ARCHITECTURE.md")
 
 # Por debajo de esto un README no explica ni que hace el proyecto ni como usarlo.
 MINIMUM_USEFUL_README_CHARS = 300
+MINIMO_DE_UN_MANUAL = 1500
 
 # Senales de que el README explica como usar el proyecto, no solo que es.
 INSTALL_MARKERS = ("instal", "getting started", "setup", "requisitos", "requirements", "quick start", "quickstart", "pip install", "npm i", "go get", "composer require")
@@ -31,6 +32,18 @@ def _hay_archivo(repo_dir: Path, nombres: set[str], carpetas: tuple[str, ...]) -
     )
 
 
+def _hay_manual(repo_dir: Path, carpeta: Path) -> bool:
+    """Con contenido: un `docs/` con un archivo vacio no es un manual."""
+    paginas = (p for ext in ("*.md", "*.rst", "*.mdx", "*.adoc") for p in carpeta.rglob(ext))
+    total = 0
+    for p in paginas:
+        if es_archivo_del_repositorio(p, repo_dir):
+            total += p.stat().st_size
+            if total >= MINIMO_DE_UN_MANUAL:
+                return True
+    return False
+
+
 class DocumentationAnalyzer:
     name = "documentation"
 
@@ -39,7 +52,7 @@ class DocumentationAnalyzer:
         readme_length = len(leer_texto(readme_path)) if readme_path else 0
 
         has_docs_folder = any(
-            (repo_dir / d).is_dir() and any(p for ext in ("*.md", "*.rst", "*.mdx", "*.adoc") for p in (repo_dir / d).rglob(ext))
+            (repo_dir / d).is_dir() and _hay_manual(repo_dir, repo_dir / d)
             for d in ("docs", "doc", "documentation")
         )
         has_architecture = any((repo_dir / name).exists() for name in ARCHITECTURE_NAMES) or has_docs_folder

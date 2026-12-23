@@ -52,7 +52,7 @@ Ser exigente no es lo mismo que ser injusto. La escala se contrasta contra proye
 
 | Proyecto | Nota |
 |---|---|
-| axios/axios | 97 |
+| axios/axios | 96 |
 | pallets/flask | 88 |
 | OWASP/NodeGoat (inseguro a propósito) | 30 |
 

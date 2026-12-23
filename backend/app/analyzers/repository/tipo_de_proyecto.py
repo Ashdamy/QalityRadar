@@ -19,7 +19,8 @@ CONTENEDORES = (
     "Dockerfile", "Containerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml",
 )
 # Si esta alguno, es algo que se arranca, no que se instala.
-_DE_APLICACION = (*CONTENEDORES, "manage.py", "Procfile", "artisan", "wsgi.py", "asgi.py", "vercel.json", "fly.toml")
+_DE_APLICACION = (*CONTENEDORES, "manage.py", "Procfile", "artisan", "wsgi.py", "asgi.py", "vercel.json", "fly.toml",
+    "app.py", "main.py", "server.js", "index.php", "public/index.php")
 # Maven y Gradle fijan las versiones en el propio manifiesto.
 _MANIFIESTOS_CON_VERSION_FIJA = ("pom.xml", "build.gradle", "build.gradle.kts")
 
@@ -34,7 +35,7 @@ def _tiene(repo_dir: Path, nombre: str) -> bool:
 
 
 def es_libreria(repo_dir: Path) -> bool:
-    if any(_tiene(repo_dir, n) for n in _DE_APLICACION):
+    if any(_tiene(repo_dir, n) for n in _DE_APLICACION) or tiene_contenedor(repo_dir):
         return False
     return any(
         comprobar(repo_dir)
@@ -58,7 +59,7 @@ def _de_npm(repo_dir: Path) -> bool:
 
 
 def _de_python(repo_dir: Path) -> bool:
-    if _tiene(repo_dir, "setup.py"):
+    if re.search(r"\bsetup\s*\(", _texto(repo_dir, "setup.py")):
         return True
     try:
         proyecto = tomllib.loads(_texto(repo_dir, "pyproject.toml"))
@@ -66,6 +67,17 @@ def _de_python(repo_dir: Path) -> bool:
         return False
     # Sin `build-system` no se puede empaquetar: solo guarda configuracion.
     return "build-system" in proyecto and ("project" in proyecto or "poetry" in proyecto.get("tool", {}))
+
+
+def declara_lo_que_instala(repo_dir: Path) -> bool:
+    """Una libreria de Python cuyo paquete dice de que depende."""
+    if not es_libreria(repo_dir):
+        return False
+    return (
+        "install_requires" in _texto(repo_dir, "setup.py") + _texto(repo_dir, "setup.cfg")
+        or re.search(r"^dependencies\s*=|^\[tool\.poetry\.dependencies\]", _texto(repo_dir, "pyproject.toml"), re.MULTILINE)
+        is not None
+    )
 
 
 def _de_go(repo_dir: Path) -> bool:

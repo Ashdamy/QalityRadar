@@ -157,10 +157,22 @@ _VALOR_SECRETO = re.compile(
     r"^\s*(?:export\s+)?\w*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE|ACCESS_KEY|DSN)\w*\s*=[ \t]*(.*)$",
     re.IGNORECASE | re.MULTILINE,
 )
+# El valor entero tiene que ser de relleno: que contenga `change` no basta.
 _VALOR_DE_RELLENO = re.compile(
-    r"^$|change|your|example|ejemplo|placeholder|secret$|^password$|^postgres$|^root$|^admin$|^test|^dummy|^x+$|^<.*>$|^\$\{",
+    r"|change[-_ ]?(?:me|this|it)\w*|(?:your|tu)[-_ ]?[a-z_\- ]*|<.*>|\$\{.*|x+|\*+|\.+"
+    r"|(?:my|super|dev|test|local)?[-_]?(?:secret|password|passwd|token|key)(?:[-_]?(?:key|here))?"
+    r"|postgres|root|admin|user|test|testing|dummy|example|ejemplo|placeholder|none|null|true|false|\d{1,4}",
     re.IGNORECASE,
 )
+# `postgres://usuario:clave@servidor`: la clave va dentro de la direccion.
+_CLAVE_EN_URL = re.compile(r"^[^#\n]*=.*?://[^:/\s@]*:([^@\s]+)@", re.MULTILINE)
+
+
+def _valor(texto: str) -> str:
+    """Lo que hay tras el `=`, sin comillas ni comentario."""
+    texto = texto.strip()
+    entre_comillas = re.match(r"""(["'])(.*?)\1""", texto)
+    return entre_comillas[2].strip() if entre_comillas else re.split(r"(?:^|\s)#", texto)[0].strip()
 
 
 def _con_valores_reales(repo_dir: Path, nombres: list[str]) -> bool:
@@ -168,9 +180,10 @@ def _con_valores_reales(repo_dir: Path, nombres: list[str]) -> bool:
     for nombre in nombres:
         if not nombre.startswith(".env") or not es_archivo_del_repositorio(repo_dir / nombre, repo_dir):
             return True
-        for valor in _VALOR_SECRETO.findall(leer_texto(repo_dir / nombre)):
-            if not _VALOR_DE_RELLENO.search(valor.split(" #")[0].strip().strip("'\"")):
-                return True
+        texto = leer_texto(repo_dir / nombre)
+        valores = [_valor(v) for v in _VALOR_SECRETO.findall(texto)] + _CLAVE_EN_URL.findall(texto)
+        if any(not _VALOR_DE_RELLENO.fullmatch(v) for v in valores):
+            return True
     return False
 
 
