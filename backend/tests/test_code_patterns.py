@@ -172,7 +172,7 @@ def test_semgrep_funciona_en_el_sandbox_y_no_se_deja_enganar(proyecto):
     (proyecto / ".semgrepignore").write_text("*\n", encoding="utf-8")
     r = CodePatternsAnalyzer().analyze(proyecto)
     assert r.metrics["code_patterns_status"] == "ok"
-    assert [f.title for f in r.findings if f.severity == "high"] == [GRUPOS["ejecucion-codigo"][0]]
+    assert [f.title for f in r.findings if f.severity == "critical"] == [GRUPOS["ejecucion-codigo"][0]]
 
 
 @con_imagen
