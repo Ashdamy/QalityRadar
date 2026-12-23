@@ -167,6 +167,7 @@ def run_combined_analysis(analysis_id: str) -> None:
         analysis.commit_message = repo_analysis.commit_message
         analysis.branch = repo_analysis.branch
         analysis.raw_data = {
+            "method": (repo_analysis.raw_data or {}).get("method", 1),
             "repository_analysis_id": str(repo_analysis.id),
             "url_analysis_id": str(url_analysis.id),
             "repository_score": repo_score,

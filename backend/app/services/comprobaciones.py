@@ -161,6 +161,14 @@ def confianza_a_ensenar(analysis, dimensions) -> float | None:
     return confianza
 
 
+_METODO = "metodo:"
+
+
+def solo_de_uno(uno: frozenset[str], otro: frozenset[str]) -> frozenset[str]:
+    """Lo que `uno` no comprobo, y su metodo solo si el de `otro` es distinto."""
+    return frozenset(p for p in uno if not (p.startswith(_METODO) and p in otro))
+
+
 def pendientes_que_mueven_la_nota(analysis, dimensions) -> frozenset[str]:
     """Lo que le falta a un analisis guardado y habria cambiado su nota.
 
@@ -170,14 +178,23 @@ def pendientes_que_mueven_la_nota(analysis, dimensions) -> frozenset[str]:
     se buscaran fallos con Semgrep.
     """
     mueven = {c.id for c in COMPROBACIONES if c.mueve_la_nota}
+    if analysis.analysis_type not in ("repository", "combined"):
+        return frozenset()
     faltan = sin_comprobar_de(analysis, dimensions)
-    return frozenset(
+    # Con otra formula, la nota cambia sin que cambie el proyecto. Los
+    # analisis de antes de apuntarlo son del metodo 1.
+    metodo = f"{_METODO}{(getattr(analysis, 'raw_data', None) or {}).get('method', 1)}"
+    return frozenset({metodo}) | frozenset(
         f["id"].removeprefix("codigo:") for f in faltan if f["essential"] or f["id"].removeprefix("codigo:") in mueven
     )
 
 
 def lo_encontro(comprobacion: str, hallazgo) -> bool:
     """Si un hallazgo guardado salio de esa comprobacion."""
+    if comprobacion.startswith(_METODO):
+        # Con otras reglas de deteccion, que algo aparezca o desaparezca no
+        # quiere decir que el proyecto haya cambiado.
+        return True
     if comprobacion == DEPENDENCIAS:
         return hallazgo.type == "dependency"
     if comprobacion == FALLOS:

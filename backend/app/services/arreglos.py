@@ -210,20 +210,20 @@ REGLAS_REPOSITORIO: tuple[Regla, ...] = (
     # -- Fiabilidad ---------------------------------------------------------
     Regla("sin-tests", r"^El proyecto no tiene tests", "reliability", {"test_file_count": 1, "test_ratio": 0.1}),
     Regla("pocos-tests", r"^Muy pocos tests", "reliability", {"test_ratio": 0.1}),
-    Regla("errores-en-silencio", r"descartan errores en silencio", "reliability", {"silent_catch_count": 0}),
+    Regla("errores-en-silencio", r"descartan errores en silencio", "reliability", {"silent_catch_count": 0, "silent_catch_ratio": 0.0}),
     Regla("except-sin-tipo", r"capturas de excepcion sin tipo", "reliability", {"bare_except_count": 0}),
     Regla("sin-manejo-de-errores", r"no hay manejo de errores", "reliability", {"error_handling_ratio": 0.1}),
     Regla("sin-registro", r"^El proyecto no registra nada", "reliability", {"logging_ratio": 0.05}),
     # -- Mantenibilidad -----------------------------------------------------
     Regla("cobertura-parcial", r"^Cobertura parcial de lenguajes", "maintainability"),
     Regla("funciones-largas", r"funciones demasiado largas", "maintainability"),
-    Regla("anidamiento", r"anidamiento muy profundo", "maintainability", {"max_nesting_depth": 5}),
+    Regla("anidamiento", r"anidamiento muy profundo", "maintainability", {"deep_nesting_ratio": 0.0}),
     Regla("comentarios", r"muy pocos comentarios", "maintainability", {"comment_ratio": 0.03}),
     Regla("duplicados", r"archivos duplicados", "maintainability", {"duplicated_file_count": 0}),
     Regla("vacio", r"^Repositorio vacio", "maintainability"),
     Regla("gitignore", r"^Falta \.gitignore", "maintainability", {"has_gitignore": True}),
     Regla("linter", r"linter o formateador", "maintainability", {"has_linter_config": True}),
-    Regla("archivo-grande", r"archivos demasiado grandes", "maintainability", {"largest_file_lines": 1000}),
+    Regla("archivo-grande", r"archivos demasiado grandes", "maintainability", {"long_file_ratio": 0.0}),
     Regla("media-de-archivos", r"archivos son grandes de media", "maintainability", {"average_file_lines": 400}),
     # -- Flexibilidad -------------------------------------------------------
     Regla("rutas-absolutas", r"rutas absolutas escritas", "portability", {"hardcoded_absolute_path_count": 0}),

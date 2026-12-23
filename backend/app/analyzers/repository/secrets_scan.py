@@ -12,6 +12,7 @@ lo vera; se advierte en el propio hallazgo para no dar una falsa tranquilidad.
 """
 
 import json
+import re
 from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData
@@ -69,6 +70,7 @@ class SecretsScanAnalyzer:
                 findings=[],
             )
 
+        leaks = [l for l in leaks if not _es_un_nombre(l)]
         # Lo de prueba se informa con gravedad baja en vez de ignorarse: si de
         # verdad hubiera una credencial real ahi, sigue viendose.
         reales = [l for l in leaks if not es_material_ficticio(_strip_container_prefix(l.get("File")))]
@@ -94,7 +96,7 @@ class SecretsScanAnalyzer:
             findings.append(
                 FindingData(
                     type="security",
-                    severity="critical",
+                    severity=_gravedad(leak),
                     title=f"Secreto expuesto: {rule}",
                     description=(
                         "Gitleaks detectó una credencial en el código. Cualquiera con acceso al "
@@ -115,7 +117,7 @@ class SecretsScanAnalyzer:
             findings.append(
                 FindingData(
                     type="security",
-                    severity="critical",
+                    severity=min((_gravedad(l) for l in reales[MAX_REPORTED_SECRETS:]), key=("critical", "high").index),
                     title=f"Hay {len(reales) - MAX_REPORTED_SECRETS} secretos expuestos más",
                     description=(
                         f"Se detectaron {len(reales)} credenciales en total. Se listan las primeras "
@@ -143,6 +145,30 @@ class SecretsScanAnalyzer:
             )
 
         return AnalyzerResult(dimension="security", metrics=metrics, findings=findings)
+
+
+# Estas dos reglas no reconocen el formato de ningun proveedor: ven un texto
+# largo junto a una palabra como `token` o `key`.
+_REGLAS_QUE_ADIVINAN = frozenset({"generic-api-key", "curl-auth-header"})
+_PALABRAS = re.compile(r"(?:[A-Za-z]{2,}|\d{1,8})(?:[_\-. ](?:[A-Za-z]+|\d{1,8}))+")
+
+
+def _gravedad(leak: dict) -> str:
+    """Critica si se reconoce la credencial; alta si solo lo parece."""
+    return "high" if leak.get("RuleID") in _REGLAS_QUE_ADIVINAN else "critical"
+
+
+def _es_un_nombre(leak: dict) -> bool:
+    """`0018_remove_ping_body` o `your-api-key` son palabras, no una clave.
+
+    Tampoco lo es una variable vacia cuyo "valor" es la linea siguiente.
+    """
+    if leak.get("RuleID") not in _REGLAS_QUE_ADIVINAN:
+        return False
+    secreto = (leak.get("Secret") or "").strip()
+    if _PALABRAS.fullmatch(secreto):
+        return True
+    return re.search(r"=[ \t]*\r?\n\s*[A-Z][A-Z0-9_]*=", leak.get("Match") or "") is not None
 
 
 def _strip_container_prefix(file_path: str | None) -> str | None:

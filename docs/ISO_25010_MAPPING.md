@@ -109,7 +109,7 @@ Tres tipos de fila:
 | | Incluye instrucciones de instalación | 12 |
 | | Incluye sección de uso | 10 |
 | | Incluye ejemplos de código | 8 |
-| | Hay un directorio de ejemplos | 8 |
+| | Hay ejemplos o un manual en `docs/` | 8 |
 | **Completitud funcional** (18) | Sin funciones declaradas y no implementadas | 10 |
 | | Pocas marcas TODO/FIXME por archivo | hasta 8 |
 | **Gobernanza del proyecto** (22) · *no es ISO* | LICENSE | 10 |
@@ -132,7 +132,7 @@ La completitud solo puntúa si de verdad se escaneó código. La **corrección f
 | | Hay tests de integración | 12 |
 | | Hay tests end-to-end | 10 |
 | **Tolerancia a fallos** (30) | Proporción de archivos con manejo de errores | hasta 14 |
-| | Ningún bloque descarta errores en silencio | 8 |
+| | Pocos bloques descartan errores en silencio (por tramos) | hasta 8 |
 | | Ninguna captura de excepción sin tipo | 4 |
 | | Se usan timeouts | 2 |
 | | Se usan reintentos | 2 |
@@ -149,22 +149,21 @@ La **disponibilidad** solo se puede medir sobre un sistema en ejecución.
 | Subcaracterística (2023) | Qué observamos | Puntos |
 |---|---|---|
 | **Modularidad** (38) | Media de líneas por archivo (por tramos) | hasta 12 |
-| | Tamaño del archivo más grande | hasta 10 |
+| | Proporción de archivos de más de 600 líneas | hasta 10 |
 | | Media de líneas por función | hasta 8 |
-| | Estructura real de carpetas | 5 |
-| | Forma del proyecto identificable | 3 |
+| | Estructura real de carpetas (solo con 10 archivos o más) | 8 |
 | **Analizabilidad** (30) | Proporción de comentarios | hasta 11 |
 | | Proporción de funciones documentadas | hasta 9 |
-| | Profundidad máxima de anidamiento | hasta 10 |
+| | Proporción de código con anidamiento profundo | hasta 10 |
 | **Modificabilidad** (32) | Configuración de linter o formateador | 10 |
 | | `.gitignore` | 5 |
 | | Manifiesto de dependencias | 5 |
 | | Proporción de anotaciones de tipo | hasta 8 |
 | | Sin archivos duplicados | 4 |
 | **Reusabilidad** | — | *sin medir* |
-| **Capacidad de prueba** | — | *sin medir* |
+| **Capacidad de prueba** (25) | Archivos de prueba por cada archivo de código (por tramos) | hasta 25 |
 
-Medir la reusabilidad exigiría un grafo de dependencias entre módulos; la capacidad de prueba, analizar el acoplamiento del código con lo que lo rodea.
+Medir la reusabilidad exigiría un grafo de dependencias entre módulos. La capacidad de prueba es una estimación: cuenta las pruebas que hay, no lo que cubren. Los máximos se reparten para que sumen 100.
 
 ### Con métricas de SonarCloud
 
@@ -175,10 +174,10 @@ En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar
 | **Modularidad** | QalitiRadar | La misma de arriba (SonarCloud no la da) | 38 |
 | **Analizabilidad** | SonarCloud | Complejidad cognitiva por cada 1.000 líneas: ≤ 60 → 30, ≤ 100 → 22, ≤ 150 → 14, ≤ 250 → 6, más → 0 | 30 |
 | **Modificabilidad** | SonarCloud | Calificación de deuda técnica A → 20, B → 15, C → 10, D → 5, E → 0; más duplicación ≤ 3 % → 12, ≤ 5 % → 8, ≤ 10 % → 4, más → 0 | 32 |
-| **Capacidad de prueba** | SonarCloud | Cobertura ≥ 80 % → 20, ≥ 60 % → 14, ≥ 40 % → 8, ≥ 20 % → 4, menos → 0 | 20 |
+| **Capacidad de prueba** | SonarCloud | Cobertura ≥ 80 % → 25, ≥ 60 % → 18, ≥ 40 % → 12, ≥ 20 % → 6, menos → 0 | 25 |
 
 - Cada grupo usa SonarCloud **solo si están todas sus métricas** (analizabilidad: complejidad y líneas; modificabilidad: calificación y duplicación). Si falta alguna, ese grupo sigue con la estimación de arriba y se marca *Estimado*.
-- La **capacidad de prueba** solo se mide con la cobertura de SonarCloud. Cuando la hay, entra con 20 puntos y los otros tres grupos se escalan × 0,8 (30,4 + 24 + 25,6 + 20 = 100), para que el máximo siga siendo 100. Sin cobertura, sigue *sin medir*.
+- La **cobertura** de SonarCloud sustituye a la estimación de la capacidad de prueba. Los cuatro grupos se reescalan para que el máximo siga siendo 100.
 - La complejidad se pasa a densidad porque el total crece con el tamaño del proyecto. Los tramos son decisión de QalitiRadar, no de SonarCloud: en cuatro proyectos públicos de 11.000–18.000 líneas la densidad iba de 60 a 354.
 - La deuda técnica (`sqale_index`) se enseña en días y horas (SonarCloud cuenta días de 8 horas); puntúa su calificación, no el total, que también depende del tamaño.
 - La nota global se recalcula con los mismos pesos y el mismo techo por hallazgos graves. Las métricas propias se conservan: volver a importar sustituye lo importado, no lo medido.
@@ -224,7 +223,8 @@ Lo que un escáner no llega a ejecutar no acredita nada: si Gitleaks falla o la 
 | **Adaptabilidad** (30) | Configuración leída del entorno | 12 |
 | | Hay un `.env.example` | 8 |
 | | Sin rutas absolutas de una máquina concreta | 6 |
-| | Infraestructura como código | 4 |
+| | Infraestructura como código (solo suma a quien la tiene) | 4 |
+| | En una librería, el CI prueba varias versiones o sistemas | 12 |
 | **Automatización (CI/CD)** (20) · *no es ISO* | Hay integración continua | 8 |
 | | El CI ejecuta las pruebas | 7 |
 | | El CI ejecuta el linter | 3 |
@@ -254,9 +254,13 @@ El spec pide que *"los riesgos críticos bloqueen puntuaciones altas"*. Implemen
 
 | Gravedad máxima encontrada | Techo de la nota global |
 |---|---|
-| Crítica | 40/100 |
+| Crítica | 40/100, repartido: la nota se multiplica por 0,4 |
 | Alta | 70/100 |
 | Media o inferior | Sin techo |
+
+Con un corte seco en 40, todos los proyectos inseguros sacaban la misma nota y arreglar algo no se notaba. En los análisis de URL el techo sigue siendo un corte.
+
+Una credencial es **crítica** si Gitleaks reconoce su formato (una clave de AWS, una clave privada) y **alta** si solo lo parece. Los nombres hechos de palabras (`0018_remove_ping_body`) no cuentan.
 
 Un proyecto con credenciales expuestas no puede sacar buena nota por muy bien documentado que esté. Tampoco uno que permita ejecutar comandos desde un formulario.
 
@@ -265,7 +269,7 @@ Un proyecto con credenciales expuestas no puede sacar buena nota por muy bien do
 ```
 nota_dimensión   = suma de puntos ganados en su rúbrica (0-100)
 nota_global      = Σ(peso_i × nota_i) / Σ(pesos de las características ISO medidas)
-nota_global      = min(nota_global, techo por riesgo crítico)
+nota_global      = nota_global × 0,4 si hay un hallazgo crítico; min(nota_global, 70) si hay uno alto
 ```
 
 La normalización sobre las características **realmente medidas** evita penalizar a un proyecto por lo que este análisis todavía no cubre. Queda fuera del denominador el **indicador de salud** (no es ISO); la protección ni siquiera se evalúa. Cuando entren los analizadores restantes, el denominador crecerá.
@@ -278,7 +282,18 @@ Cada dimensión parte de **cero**. Nunca se acredita calidad que no se haya comp
 - Lo que **no se mide** no puntúa ni 0 ni 100: se **excluye** de la nota y se marca "sin medir". Así se tratan las subcaracterísticas que la norma define y aquí no se comprueban. La diferencia con el punto anterior es que ahí sí se miró.
 - La *ausencia* de un problema solo suma si de verdad se escanearon archivos. "No tiene credenciales expuestas" sin haber leído ningún archivo no es un mérito, es desconocimiento.
 
+- Lo que **no aplica** al proyecto, o no se sabe medir en su lenguaje, tampoco cuenta: sale de la suma y la característica se reparte entre los demás criterios. A una **librería** (algo que otros instalan) no se le pide contenedor, `.env.example`, lockfile, migraciones, registro ni pruebas end-to-end. Si hay duda de que lo sea, se trata como aplicación (`tipo_de_proyecto.py`).
+- Las dependencias declaradas en un formato que no sabemos leer (`go.mod`, `pom.xml`, `Cargo.toml`…) no restan. No declararlas, sí.
+
 Esto corrige el modelo original, que restaba penalizaciones desde 100 y por tanto premiaba la ausencia de evidencia: un repositorio con un solo archivo y sin nada más sacaba 87/100.
+
+## Versión del método y calibración
+
+Cada análisis guarda con qué versión de las rúbricas se puntuó (`METODO` en `scoring_service.py`). Dos notas de versiones distintas no se comparan.
+
+Las rúbricas se contrastan con 36 proyectos públicos (`backend/tests/calibracion`). La banda esperada de cada uno la puso otro modelo sin conocer la fórmula. Con el método 2, la nota cae dentro de la banda en 16 de 36 (8 con el anterior) y la correlación de orden es 0,87. Los ajustes se hicieron mirando esos mismos proyectos, así que no es una validación independiente.
+
+Donde más se desvía: proyectos pequeños o abandonados salen mejor de lo esperado, porque el abandono solo pone techo, y dos aplicaciones inseguras (`dvpwa` y `govwa`) se escapan porque su fallo cruza de un archivo a otro.
 
 ## Veredicto de conformidad
 

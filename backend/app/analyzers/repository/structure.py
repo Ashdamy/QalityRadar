@@ -6,10 +6,13 @@ configuracion de linter o formateador. Sin estas senales la dimension de
 mantenibilidad no se puede puntuar de forma honesta.
 """
 
+import json
 from collections import Counter
 from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
+
+from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio
 
 # Directorios que no son codigo del proyecto y distorsionarian el conteo.
 IGNORED_DIRECTORIES = {
@@ -28,6 +31,7 @@ FRONTEND_MARKERS = {"frontend", "client", "web", "ui"}
 BACKEND_MARKERS = {"backend", "server", "api"}
 
 DEPENDENCY_MANIFESTS = (
+    "setup.py", "build.gradle.kts", "Package.swift",
     "package.json", "requirements.txt", "pyproject.toml", "Pipfile", "Gemfile",
     "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "composer.json",
 )
@@ -37,11 +41,20 @@ LINTER_CONFIG_NAMES = {
     ".eslintrc", ".eslintrc.json", ".eslintrc.js", "eslint.config.js",
     "eslint.config.mjs", ".prettierrc", ".prettierrc.json", "prettier.config.js",
     ".flake8", "setup.cfg", "tox.ini", ".pylintrc", "ruff.toml", ".ruff.toml",
-    ".rubocop.yml", ".golangci.yml", ".golangci.yaml", ".editorconfig",
+    ".rubocop.yml", ".golangci.yml", ".golangci.yaml", ".editorconfig", ".eslintrc.yml", ".eslintrc.yaml",
+    ".eslintrc.cjs", "eslint.config.cjs", "eslint.config.ts", "biome.json", "biome.jsonc", ".prettierrc.js",
+    ".prettierrc.yml", ".prettierrc.yaml", ".oxlintrc.json", ".pre-commit-config.yaml", "phpstan.neon", "phpstan.neon.dist",
+    ".php-cs-fixer.php", ".php-cs-fixer.dist.php", "phpcs.xml", "phpcs.xml.dist", "pint.json", "rustfmt.toml", ".rustfmt.toml",
+    "clippy.toml", "checkstyle.xml", "detekt.yml", ".swiftlint.yml", ".clang-format", ".clang-tidy", ".standard.yml",
 }
+
+# Los que se configuran dentro del manifiesto en vez de en su propio archivo.
+LINTERS_EN_EL_MANIFIESTO = ("eslint", "prettier", "standard", "xo", "biome", "@biomejs/biome", "oxlint", "jshint")
 
 # Un archivo por encima de esto es dificil de mantener y de revisar.
 LARGE_FILE_LINES = 1000
+# A partir de aqui ya cuesta tenerlo entero en la cabeza.
+LONG_FILE_LINES = 600
 # Media por encima de la cual el codigo tiende a estar poco descompuesto.
 HIGH_AVERAGE_FILE_LINES = 400
 
@@ -55,6 +68,7 @@ class StructureAnalyzer:
         total_files = 0
         top_level_dirs: set[str] = set()
         code_line_counts: list[int] = []
+        test_files = 0
         largest_file: tuple[str, int] = ("", 0)
         max_depth = 0
 
@@ -73,6 +87,13 @@ class StructureAnalyzer:
             language = EXTENSION_TO_LANGUAGE.get(path.suffix.lower())
             if language:
                 languages[language] += 1
+                posix = relative.as_posix()
+                test_files += es_archivo_de_prueba(posix)
+                if es_material_ficticio(posix) or ".min." in path.name.lower():
+                    # Es codigo, pero no el que hay que mantener.
+                    continue
+                if path.suffix.lower() == ".rs" and "#[cfg(test)]" in leer_texto(path):
+                    test_files += 1
                 lines = _count_lines(path)
                 code_line_counts.append(lines)
                 if lines > largest_file[1]:
@@ -83,11 +104,12 @@ class StructureAnalyzer:
         has_manifest = any((repo_dir / name).is_file() for name in DEPENDENCY_MANIFESTS)
         has_linter_config = any(
             (repo_dir / name).is_file() for name in LINTER_CONFIG_NAMES
-        ) or _pyproject_declares_tooling(repo_dir)
+        ) or _pyproject_declares_tooling(repo_dir) or _package_json_declares_linter(repo_dir)
 
         metrics = {
             "total_files": total_files,
-            "code_file_count": len(code_line_counts),
+            "code_file_count": sum(languages.values()),
+            "source_file_count_measured": len(code_line_counts),
             "languages": dict(languages),
             "extensions": dict(extensions),
             "primary_language": languages.most_common(1)[0][0] if languages else None,
@@ -95,6 +117,13 @@ class StructureAnalyzer:
             "average_file_lines": average_lines,
             "largest_file_lines": largest_file[1],
             "largest_file_path": largest_file[0] or None,
+            "long_file_ratio": (
+                round(sum(1 for n in code_line_counts if n > LONG_FILE_LINES) / len(code_line_counts), 3)
+                if code_line_counts else 0.0
+            ),
+            # Para la capacidad de prueba, que es mantenibilidad: sin pruebas no
+            # se puede cambiar nada con tranquilidad.
+            "test_file_ratio": round(test_files / len(code_line_counts), 3) if code_line_counts else 0.0,
             "files_over_1000_lines": sum(1 for n in code_line_counts if n > LARGE_FILE_LINES),
             "max_directory_depth": max_depth,
             "top_level_directory_count": len(top_level_dirs),
@@ -190,6 +219,22 @@ def _count_lines(path: Path) -> int:
     una unica linea, y entraba entera en memoria.
     """
     return len(leer_texto(path).splitlines())
+
+
+def _package_json_declares_linter(repo_dir: Path) -> bool:
+    ruta = repo_dir / "package.json"
+    if not es_archivo_del_repositorio(ruta, repo_dir):
+        return False
+    try:
+        paquete = json.loads(leer_texto(ruta))
+    except (json.JSONDecodeError, RecursionError):
+        return False
+    if not isinstance(paquete, dict):
+        return False
+    desarrollo = paquete.get("devDependencies")
+    return "eslintConfig" in paquete or any(
+        n in (desarrollo if isinstance(desarrollo, dict) else {}) for n in LINTERS_EN_EL_MANIFIESTO
+    )
 
 
 def _pyproject_declares_tooling(repo_dir: Path) -> bool:

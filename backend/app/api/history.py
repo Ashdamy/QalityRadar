@@ -30,8 +30,8 @@ _RESUMEN_SIN_NOTA = (
     "Uno de los dos análisis no tiene nota, así que no se pueden comparar las puntuaciones."
 )
 _RESUMEN_NO_COMPARABLE = (
-    "En los dos análisis no se pudo comprobar lo mismo, así que comparar las puntuaciones "
-    "engañaría. Repite el análisis para tener una comparación fiable."
+    "Los dos análisis no comprobaron lo mismo o no puntuaron con las mismas reglas, así que "
+    "compararlos engañaría. Repite el análisis para tener una comparación fiable."
 )
 
 

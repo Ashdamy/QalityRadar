@@ -47,7 +47,8 @@ def es_archivo_de_prueba(ruta: str) -> bool:
     """Codigo o datos que existen para probar, no para ejecutarse en produccion."""
     directorios, nombre = _partes(ruta)
     return (
-        any(d in DIRECTORIOS_DE_PRUEBA for d in directorios)
+        # `Tienda.Tests/` es la carpeta de pruebas en C#.
+        any(d in DIRECTORIOS_DE_PRUEBA or d.endswith((".tests", ".test")) for d in directorios)
         or _NOMBRE_DE_PRUEBA.search(nombre) is not None
         or _CLASE_DE_PRUEBA.search(nombre) is not None
     )
@@ -65,6 +66,10 @@ def es_material_ficticio(ruta: str | None) -> bool:
         return True
     directorios, nombre = _partes(ruta)
     nombre = nombre.lower()
+    if "src" in directorios:
+        # Dentro del codigo, `samples` o `site` son paquetes del programa:
+        # src/main/java/org/springframework/samples/petclinic.
+        directorios = directorios[: directorios.index("src")]
     return (
         any(d in DIRECTORIOS_DE_EJEMPLO | DIRECTORIOS_DE_DOCUMENTACION for d in directorios)
         or nombre.startswith(NOMBRES_DE_DOCUMENTACION)

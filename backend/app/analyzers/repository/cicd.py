@@ -7,6 +7,7 @@ regresiones antes de que lleguen a produccion.
 Se leen los ficheros de configuracion; nunca se ejecutan.
 """
 
+import re
 from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, esta_dentro, leer_texto
@@ -24,8 +25,17 @@ CI_LOCATIONS = {
 }
 
 # Indicios de que el pipeline ejecuta pruebas y no solo compila o despliega.
-TEST_KEYWORDS = ("pytest", "npm test", "yarn test", "go test", "cargo test", "jest", "vitest",
-                 "rspec", "phpunit", "mvn test", "gradle test", "tox", "unittest")
+_EJECUTA_PRUEBAS = re.compile(
+    r"\b(pytest|jest|vitest|rspec|phpunit|pest|tox|nox|unittest|ctest)\b"
+    # `npm run test-ci`, `pnpm test:unit`, `npm t`
+    r"|\b(npm|yarn|pnpm|bun|deno|composer|uv|poetry|hatch|rake|task|just)( run)? (ci-)?(test|t\b)"
+    r"|\b(go|cargo|dotnet|swift|mix|flutter) (\S+ )?test"
+    r"|\bmake \S*(test|check|ci)\b"
+    r"|\b(mvn|mvnw|gradle|gradlew)\b[^\n]*\b(test|check|verify|build|install|package)\b"
+    r"|\bscripts?/\S*test"
+)
+# La misma prueba en varias versiones o sistemas.
+_MATRIZ = re.compile(r"^\s*(matrix|parallel)\s*:", re.MULTILINE)
 LINT_KEYWORDS = ("lint", "eslint", "ruff", "flake8", "rubocop", "golangci", "prettier", "black")
 DEPLOY_KEYWORDS = ("deploy", "publish", "release", "docker push", "vercel", "netlify",
                    "kubectl", "helm", "terraform apply")
@@ -58,7 +68,7 @@ class CicdAnalyzer:
                     config_texts.append(_read(target))
 
         blob = "\n".join(config_texts).lower()
-        runs_tests = any(k in blob for k in TEST_KEYWORDS)
+        runs_tests = _EJECUTA_PRUEBAS.search(blob) is not None
         runs_lint = any(k in blob for k in LINT_KEYWORDS)
         has_deploy = any(k in blob for k in DEPLOY_KEYWORDS)
 
@@ -69,6 +79,7 @@ class CicdAnalyzer:
             "ci_runs_tests": runs_tests,
             "ci_runs_lint": runs_lint,
             "ci_has_deploy_stage": has_deploy,
+            "ci_has_matrix": runs_tests and _MATRIZ.search(blob) is not None,
         }
 
         findings: list[FindingData] = []

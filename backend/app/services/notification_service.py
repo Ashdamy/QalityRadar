@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.models.analysis import Analysis, Dimension, Finding
 from app.services.comparison_service import notas_comparables, pendientes_de
-from app.services.comprobaciones import lo_encontro
+from app.services.comprobaciones import lo_encontro, solo_de_uno
 from app.utils.texto import sin_tildes
 
 # Umbral del spec. Por debajo, la variacion es ruido entre commits.
@@ -220,7 +220,7 @@ _SIN_MIRAR_ANTES = "El análisis anterior no pudo comprobarlo todo, así que pue
 
 def _de_lo_que_no_se_miraba(db: Session, actual: Analysis, anterior: Analysis) -> set[str]:
     """Titulos de hoy que salen de algo que el analisis anterior no comprobo."""
-    pendientes = pendientes_de(db, anterior)
+    pendientes = solo_de_uno(pendientes_de(db, anterior), pendientes_de(db, actual))
     if not pendientes:
         return set()
     hallazgos = db.scalars(select(Finding).where(Finding.analysis_id == actual.id))

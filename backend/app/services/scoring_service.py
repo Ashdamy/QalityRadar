@@ -361,47 +361,78 @@ def _tiered(value: float, tiers: list[tuple[float, float]]) -> float:
     return earned
 
 
-def _score_documentation(m: dict) -> float:
+# --- Lo que no aplica no cuenta -----------------------------------------------
+#
+# Cada criterio es (puntos ganados, maximo). El que no aplica a este proyecto,
+# o no se puede medir en su lenguaje, no se pone a cero: sale de la suma, y la
+# dimension se reparte entre los demas. A una libreria no se le pide un
+# Dockerfile, ni a un proyecto en Go que sus funciones midan poco si aqui no se
+# saben medir.
+#
+# Tampoco se regala: si no se mira, no suma ni resta.
+
+# Con que reglas se puso la nota. Se guarda con cada analisis, porque dos notas
+# de metodos distintos no se pueden comparar. Sube al cambiar una rubrica.
+METODO = 2
+
+Criterio = tuple[float, float]
+_NO_APLICA: Criterio = (0.0, 0.0)
+
+
+def _si(condicion: bool, maximo: float, *, aplica: bool = True) -> Criterio:
+    return (maximo if condicion else 0.0, float(maximo)) if aplica else _NO_APLICA
+
+
+def _tramos(valor: float, tramos: list[tuple[float, float]], *, aplica: bool = True) -> Criterio:
+    return (_tiered(valor, tramos), float(tramos[-1][1])) if aplica else _NO_APLICA
+
+
+def _grupo(*criterios: Criterio) -> Criterio:
+    return sum(c[0] for c in criterios), sum(c[1] for c in criterios)
+
+
+def _sobre_100(grupos: dict[str, Criterio]) -> dict[str, Criterio]:
+    """Reescala para que los maximos sumen 100."""
+    total = sum(maximo for _, maximo in grupos.values())
+    if total == 0:
+        return {}
+    return {nombre: (100 * puntos / total, 100 * maximo / total) for nombre, (puntos, maximo) in grupos.items()}
+
+
+def _documentacion(m: dict) -> dict[str, Criterio]:
     """Adecuacion funcional (ISO 25010).
 
     Sub-caracteristicas cubiertas:
     - Pertinencia funcional: el proyecto explica que hace y como usarlo.
     - Completitud funcional: cuanto queda declaradamente sin terminar.
     """
-    # -- Pertinencia funcional: documentacion utilizable (60 pts) ------------
-    pertinencia = (
-        _award(m.get("has_readme", False), 8)
-        + _tiered(m.get("readme_length", 0), [(300, 5), (1000, 10), (3000, 14)])
-        + _award(m.get("readme_has_install_instructions", False), 12)
-        + _award(m.get("readme_has_usage_section", False), 10)
-        + _award(m.get("readme_has_code_examples", False), 8)
-        + _award(m.get("has_examples", False), 8)
-    )
-    # -- Gobernanza y evaluabilidad del proyecto (22 pts) --------------------
-    gobernanza = (
-        _award(m.get("has_license", False), 10)
-        + _award(m.get("has_contributing", False), 4)
-        + _award(m.get("has_changelog", False), 3)
-        + _award(m.get("has_architecture_docs", False), 3)
-        + _award(m.get("has_api_docs", False), 2)
-    )
-    # -- Completitud funcional: lo que falta por hacer (18 pts) --------------
-    # Solo se acredita si de verdad se escaneo codigo: sin archivos mirados,
-    # "no tiene funciones sin implementar" no es un merito, es desconocimiento.
-    if m.get("completeness_files_scanned", 0) > 0:
-        completitud = _award(m.get("unimplemented_stub_count", 0) == 0, 10) + _tiered(
-            -m.get("pending_markers_per_file", 0.0), [(-2.0, 3), (-1.0, 6), (-0.3, 8)]
-        )
-    else:
-        completitud = 0.0
+    ejemplos_en_el_readme = m.get("readme_has_code_examples", False)
     return {
-        "Pertinencia funcional": pertinencia,
-        "Completitud funcional": completitud,
-        "Gobernanza del proyecto": gobernanza,
+        "Pertinencia funcional": _grupo(
+            _si(m.get("has_readme", False), 8),
+            _tramos(m.get("readme_length", 0), [(300, 5), (800, 10), (1500, 14)]),
+            _si(m.get("readme_has_install_instructions", False), 12),
+            _si(m.get("readme_has_usage_section", False) or ejemplos_en_el_readme, 10),
+            # Muchos proyectos ensenan a usarse en su manual y no en el README.
+            _si(ejemplos_en_el_readme or m.get("has_docs_folder", False), 8),
+            _si(m.get("has_examples", False) or m.get("has_docs_folder", False), 8),
+        ),
+        # Solo se acredita si de verdad se escaneo codigo: sin archivos mirados,
+        # "no tiene funciones sin implementar" no es un merito.
+        "Completitud funcional": _grupo(
+            _si(m.get("unimplemented_stub_count", 0) == 0, 10),
+            _tramos(-m.get("pending_markers_per_file", 0.0), [(-2.0, 3), (-1.0, 6), (-0.3, 8)]),
+        ) if m.get("completeness_files_scanned", 0) > 0 else _NO_APLICA,
+        "Gobernanza del proyecto": _grupo(
+            _si(m.get("has_license", False), 10),
+            _si(m.get("has_contributing", False), 4),
+            _si(m.get("has_changelog", False), 3),
+            _si(m.get("has_architecture_docs", False) or m.get("has_api_docs", False), 5),
+        ),
     }
 
 
-def _score_reliability(m: dict) -> float:
+def _fiabilidad(m: dict) -> dict[str, Criterio]:
     """Fiabilidad (ISO 25010).
 
     Sub-caracteristicas cubiertas:
@@ -412,36 +443,34 @@ def _score_reliability(m: dict) -> float:
     # Sin nada escaneado no se puede acreditar nada: premiar la AUSENCIA de
     # problemas cuando no se ha mirado ningun archivo es el mismo error que
     # este modulo corrige, colado por la puerta de atras.
-    if m.get("code_files_scanned", 0) == 0 and m.get("test_file_count", 0) == 0:
+    leido = m.get("code_files_scanned", 0) > 0
+    if not leido and m.get("test_file_count", 0) == 0:
         return {}
-
-    # -- Ausencia de fallos: pruebas automaticas (55 pts) --------------------
-    if m.get("test_file_count", 0) == 0:
-        madurez = 0.0
-    else:
-        madurez = (
-            12.0
-            + _tiered(m.get("test_ratio", 0.0), [(0.05, 4), (0.10, 9), (0.20, 14), (0.35, 18), (0.50, 21)])
-            + _award(m.get("has_integration_tests", False), 12)
-            + _award(m.get("has_e2e_tests", False), 10)
-        )
-    # -- Tolerancia a fallos (30 pts) ----------------------------------------
-    tolerancia = (
-        _tiered(m.get("error_handling_ratio", 0.0), [(0.10, 5), (0.25, 10), (0.40, 14)])
-        + _award(m.get("silent_catch_count", 0) == 0, 8)
-        + _award(m.get("bare_except_count", 0) == 0, 4)
-        + _award(m.get("uses_timeouts", False), 2)
-        + _award(m.get("uses_retries", False), 2)
-    )
-    # -- Recuperabilidad (15 pts) --------------------------------------------
-    recuperabilidad = (
-        _tiered(m.get("logging_ratio", 0.0), [(0.05, 4), (0.15, 8), (0.30, 10)])
-        + _award(m.get("has_migrations", False), 5)
-    )
+    libreria = m.get("is_library", False)
+    con_pruebas = m.get("test_file_count", 0) > 0
     return {
-        "Ausencia de fallos": madurez,
-        "Tolerancia a fallos": tolerancia,
-        "Recuperabilidad": recuperabilidad,
+        "Ausencia de fallos": _grupo(
+            _si(con_pruebas, 12),
+            _tramos(
+                m.get("test_ratio", 0.0) if con_pruebas else 0.0,
+                [(0.05, 4), (0.10, 9), (0.20, 14), (0.35, 18), (0.50, 21)],
+            ),
+            # Una libreria se prueba entera con pruebas unitarias.
+            _si(m.get("has_integration_tests", False) or m.get("has_e2e_tests", False), 12, aplica=not libreria),
+            _si(m.get("has_e2e_tests", False), 10, aplica=not libreria and m.get("has_ui", True)),
+        ),
+        "Tolerancia a fallos": _grupo(
+            _tramos(m.get("error_handling_ratio", 0.0), [(0.05, 5), (0.15, 10), (0.30, 14)]),
+            _tramos(-m.get("silent_catch_ratio", 0.0), [(-0.10, 2), (-0.05, 5), (0.0, 8)]),
+            _si(m.get("bare_except_count", 0) == 0, 4),
+            _si(m.get("uses_timeouts", False), 2, aplica=not libreria),
+            _si(m.get("uses_retries", False), 2, aplica=not libreria),
+        ) if leido else _NO_APLICA,
+        "Recuperabilidad": _grupo(
+            # Quien decide que se registra es la aplicacion, no la libreria.
+            _tramos(m.get("logging_ratio", 0.0), [(0.05, 4), (0.15, 8), (0.30, 10)], aplica=not libreria and leido),
+            _si(m.get("has_migrations", False), 5, aplica=not libreria and m.get("uses_database", True)),
+        ),
     }
 
 
@@ -453,12 +482,6 @@ SONARCLOUD = "sonarcloud"
 ESTIMADO = "estimado"
 SIN_MEDIR = "sin_medir"
 
-# Si SonarCloud aporta cobertura de pruebas, la capacidad de prueba pasa a
-# valer 20 puntos y el resto se escala para que el maximo siga siendo 100.
-_PUNTOS_CAPACIDAD_DE_PRUEBA = 20
-_ESCALA_CON_COBERTURA = (100 - _PUNTOS_CAPACIDAD_DE_PRUEBA) / 100
-
-
 def _partes_de_mantenibilidad(m: dict) -> list[tuple[str, float, float, str]]:
     """Mantenibilidad (ISO 25010), como (nombre, puntos, maximo, origen).
 
@@ -468,7 +491,7 @@ def _partes_de_mantenibilidad(m: dict) -> list[tuple[str, float, float, str]]:
       o la complejidad cognitiva de SonarCloud si se importo.
     - Modificabilidad: linter, tipos, ausencia de duplicacion; o la deuda
       tecnica y la duplicacion de SonarCloud si se importaron.
-    - Capacidad de prueba: solo con la cobertura de SonarCloud.
+    - Capacidad de prueba: cuantas pruebas hay; o la cobertura de SonarCloud.
 
     Las medidas de SonarCloud sustituyen a las estimadas porque son mejores:
     cubren todos los lenguajes del proyecto y no heuristicas. Formula en
@@ -478,57 +501,83 @@ def _partes_de_mantenibilidad(m: dict) -> list[tuple[str, float, float, str]]:
     if m.get("code_file_count", 0) == 0 and m.get("analyzed_code_files", 0) == 0 and not sonar:
         return []
 
-    # -- Modularidad (38 pts) -------------------------------------------------
-    modularidad = (
-        _tiered(-m.get("average_file_lines", 0.0), [(-400, 4), (-250, 8), (-150, 12)])
-        + _tiered(-m.get("largest_file_lines", 0), [(-1500, 3), (-800, 7), (-400, 10)])
-        + _tiered(-m.get("average_function_lines", 0.0), [(-60, 3), (-35, 6), (-20, 8)])
-        + _award(m.get("top_level_directory_count", 0) >= 2, 5)
-        + _award(m.get("project_shape", "unknown") != "unknown", 3)
-    )
-    partes = [("Modularidad", modularidad, 38.0, QALITIRADAR)]
+    # Pocas carpetas en un proyecto de cuatro archivos no es desorden.
+    pequeno = m.get("code_file_count", 0) < 10
+    partes = [(
+        "Modularidad",
+        _grupo(
+            _tramos(-m.get("average_file_lines", 0.0), [(-500, 4), (-350, 8), (-250, 12)]),
+            _tramos(-m.get("long_file_ratio", 0.0), [(-0.25, 3), (-0.15, 7), (-0.07, 10)]),
+            _tramos(-m.get("average_function_lines", 0.0), [(-60, 3), (-35, 6), (-20, 8)],
+                    aplica=m.get("measured_function_count", 1) > 0),
+            _si(m.get("top_level_directory_count", 0) >= 2, 8, aplica=not pequeno),
+        ),
+        QALITIRADAR,
+    )]
 
-    # -- Analizabilidad (30 pts) ---------------------------------------------
     if "cognitive_complexity" in sonar and sonar.get("ncloc"):
         # Por cada mil lineas: el total crece con el tamano del proyecto.
         densidad = 1000 * sonar["cognitive_complexity"] / sonar["ncloc"]
-        analizabilidad = _tiered(-densidad, [(-250, 6), (-150, 14), (-100, 22), (-60, 30)])
-        partes.append(("Analizabilidad", analizabilidad, 30.0, SONARCLOUD))
+        analizabilidad = _tramos(-densidad, [(-250, 6), (-150, 14), (-100, 22), (-60, 30)])
+        partes.append(("Analizabilidad", analizabilidad, SONARCLOUD))
     else:
-        analizabilidad = (
-            _tiered(m.get("comment_ratio", 0.0), [(0.02, 4), (0.05, 8), (0.10, 11)])
-            + _tiered(m.get("function_documentation_ratio", 0.0), [(0.10, 3), (0.30, 6), (0.60, 9)])
-            + _tiered(-m.get("max_nesting_depth", 0), [(-8, 3), (-6, 6), (-4, 10)])
-        )
-        partes.append(("Analizabilidad", analizabilidad, 30.0, ESTIMADO))
+        partes.append((
+            "Analizabilidad",
+            _grupo(
+                _tramos(m.get("comment_ratio", 0.0), [(0.02, 4), (0.05, 8), (0.10, 11)],
+                        aplica=m.get("code_line_count", 1) > 0),
+                _tramos(m.get("function_documentation_ratio", 0.0), [(0.10, 3), (0.25, 6), (0.50, 9)],
+                        aplica=m.get("documentable_function_count", 1) > 0),
+                _tramos(-m.get("deep_nesting_ratio", 0.0), [(-0.25, 3), (-0.12, 6), (-0.05, 10)],
+                        aplica=m.get("code_line_count", 1) > 0),
+            ),
+            ESTIMADO,
+        ))
 
-    # -- Modificabilidad (32 pts) --------------------------------------------
     if "sqale_rating" in sonar and "duplicated_lines_density" in sonar:
         # sqale_rating: 1 = A ... 5 = E.
-        modificabilidad = _tiered(
-            -sonar["sqale_rating"], [(-4, 5), (-3, 10), (-2, 15), (-1, 20)]
-        ) + _tiered(-sonar["duplicated_lines_density"], [(-10, 4), (-5, 8), (-3, 12)])
-        partes.append(("Modificabilidad", modificabilidad, 32.0, SONARCLOUD))
+        partes.append((
+            "Modificabilidad",
+            _grupo(
+                _tramos(-sonar["sqale_rating"], [(-4, 5), (-3, 10), (-2, 15), (-1, 20)]),
+                _tramos(-sonar["duplicated_lines_density"], [(-10, 4), (-5, 8), (-3, 12)]),
+            ),
+            SONARCLOUD,
+        ))
     else:
-        modificabilidad = (
-            _award(m.get("has_linter_config", False), 10)
-            + _award(m.get("has_gitignore", False), 5)
-            + _award(m.get("has_dependency_manifest", False), 5)
-            + _tiered(m.get("type_annotation_ratio", 0.0), [(0.20, 3), (0.50, 6), (0.80, 8)])
-            + _award(m.get("duplicated_file_count", 0) == 0, 4)
-        )
-        partes.append(("Modificabilidad", modificabilidad, 32.0, ESTIMADO))
+        partes.append((
+            "Modificabilidad",
+            _grupo(
+                _si(m.get("has_linter_config", False), 10),
+                _si(m.get("has_gitignore", False), 5),
+                _si(m.get("has_dependency_manifest", False), 5),
+                _tramos(m.get("type_annotation_ratio", 0.0), [(0.20, 3), (0.50, 6), (0.80, 8)],
+                        aplica=m.get("annotatable_function_count", 1) > 0),
+                _si(m.get("duplicated_file_count", 0) == 0, 4, aplica=m.get("code_line_count", 1) > 0),
+            ),
+            ESTIMADO,
+        ))
 
-    # -- Capacidad de prueba (20 pts, solo con SonarCloud) -------------------
     if "coverage" in sonar:
-        partes = [(n, p * _ESCALA_CON_COBERTURA, x * _ESCALA_CON_COBERTURA, o) for n, p, x, o in partes]
-        cobertura = _tiered(sonar["coverage"], [(20, 4), (40, 8), (60, 14), (80, _PUNTOS_CAPACIDAD_DE_PRUEBA)])
-        partes.append(("Capacidad de prueba", cobertura, float(_PUNTOS_CAPACIDAD_DE_PRUEBA), SONARCLOUD))
-    return partes
+        partes.append((
+            "Capacidad de prueba",
+            _tramos(sonar["coverage"], [(20, 6), (40, 12), (60, 18), (80, 25)]),
+            SONARCLOUD,
+        ))
+    elif "test_file_ratio" in m:
+        # Sin cobertura medida, cuantos archivos de prueba hay por cada uno de codigo.
+        partes.append((
+            "Capacidad de prueba",
+            _tramos(m["test_file_ratio"], [(0.05, 6), (0.10, 12), (0.20, 17), (0.35, 21), (0.50, 25)]),
+            ESTIMADO,
+        ))
+
+    escalado = _sobre_100({nombre: grupo for nombre, grupo, _ in partes})
+    return [(nombre, *escalado[nombre], origen) for nombre, _, origen in partes if escalado[nombre][1] > 0]
 
 
-def _score_maintainability(m: dict) -> dict:
-    return {nombre: puntos for nombre, puntos, _, _ in _partes_de_mantenibilidad(m)}
+def _mantenibilidad(m: dict) -> dict[str, Criterio]:
+    return {nombre: (puntos, maximo) for nombre, puntos, maximo, _ in _partes_de_mantenibilidad(m)}
 
 
 def _hay_sospechas(m: dict) -> bool:
@@ -537,7 +586,7 @@ def _hay_sospechas(m: dict) -> bool:
     )
 
 
-def _score_security(m: dict) -> float:
+def _seguridad(m: dict) -> dict[str, Criterio]:
     """Seguridad (ISO 25010).
 
     Sub-caracteristicas cubiertas de forma estatica:
@@ -546,124 +595,123 @@ def _score_security(m: dict) -> float:
     """
     if m.get("code_files_scanned", 0) == 0:
         return {}
-    # -- Confidencialidad (50 pts) -------------------------------------------
-    confidencialidad = (
-        _award(not m.get("committed_secret_files"), 14)
-        + _award(m.get("hardcoded_secret_file_count", 0) == 0, 10)
-        + _award(m.get("gitignore_covers_env", False), 6)
-        # Gitleaks solo acredita si de verdad llego a ejecutarse: si fallo o
-        # se agoto el tiempo, no se puede afirmar que no haya secretos.
-        + _award(
-            m.get("secret_scan_available", False) and m.get("leaked_secret_count", 1) == 0,
-            20,
-        )
-    )
-    # -- Integridad (50 pts) --------------------------------------------------
+    libreria = m.get("is_library", False)
     # Quien no usa codigo de terceros no tiene nada que auditar ni que bloquear.
     # Es una comprobacion, no una suposicion: ver `sin_dependencias.py`.
     sin_dependencias = m.get("has_no_dependencies", False)
+    con_lockfile = m.get("has_dependency_lockfile", False)
     # Con Semgrep, 24 puntos: todos si no hay nada, la mitad si solo hay
     # sospechas y ninguno si hay un fallo confirmado. Sin el (no corrio, o es un
     # analisis anterior) se puntua por texto, como siempre.
     if m.get("code_patterns_status") == "ok":
-        codigo = 0.0 if m.get("confirmed_flaw_count", 0) else 12.0 if _hay_sospechas(m) else 24.0
+        codigo = (0.0 if m.get("confirmed_flaw_count", 0) else 12.0 if _hay_sospechas(m) else 24.0, 24.0)
     else:
-        codigo = _award(m.get("dangerous_eval_file_count", 0) == 0, 12) + _award(
-            m.get("sql_concatenation_file_count", 0) == 0, 12
+        codigo = _grupo(
+            _si(m.get("dangerous_eval_file_count", 0) == 0, 12), _si(m.get("sql_concatenation_file_count", 0) == 0, 12)
         )
-    integridad = (
-        codigo
-        + _award(m.get("has_dependency_lockfile", False) or sin_dependencias, 8)
-        + _award(
-            sin_dependencias
-            or (m.get("vulnerability_scan_status") == "ok" and m.get("vulnerable_dependency_count", 1) == 0),
-            18,
-        )
-    )
-    return {"Confidencialidad": confidencialidad, "Integridad": integridad}
-
-
-def _score_portability(m: dict) -> float:
-    """Flexibilidad (ISO 25010:2023, antes portabilidad).
-
-    Sub-caracteristicas cubiertas:
-    - Instalabilidad: contenedor, dependencias fijadas.
-    - Adaptabilidad: configuracion por entorno, sin rutas de una maquina.
-    """
-    # -- Instalabilidad (50 pts) ---------------------------------------------
-    instalabilidad = (
-        _award(m.get("has_container_definition", False), 25)
-        + _award(m.get("has_dependency_lockfile", False) or m.get("has_no_dependencies", False), 25)
-    )
-    # -- Adaptabilidad (30 pts) ----------------------------------------------
-    adaptabilidad = (
-        _award(m.get("uses_environment_config", False), 12)
-        + _award(m.get("has_env_example", False), 8)
-        + _award(m.get("hardcoded_absolute_path_count", 0) == 0, 6)
-        + _award(m.get("has_infrastructure_as_code", False), 4)
-    )
-    # -- Automatizacion: CI/CD (20 pts) --------------------------------------
-    automatizacion = (
-        _award(m.get("has_ci", False), 8)
-        + _award(m.get("ci_runs_tests", False), 7)
-        + _award(m.get("ci_runs_lint", False), 3)
-        + _award(m.get("ci_has_deploy_stage", False), 2)
-    )
+    estado = m.get("vulnerability_scan_status")
+    # Sin versiones que consultar no se sabe si hay vulnerables. En una
+    # aplicacion es un defecto suyo por no fijarlas; en una libreria es lo
+    # correcto, y si el formato es uno que no sabemos leer, el limite es nuestro.
+    se_pudo_mirar = estado == "ok" or sin_dependencias
+    aplica_vulnerabilidades = se_pudo_mirar or not (libreria or m.get("has_unreadable_manifest", False))
     return {
-        "Instalabilidad": instalabilidad,
-        "Adaptabilidad": adaptabilidad,
-        "Automatización (CI/CD)": automatizacion,
+        "Confidencialidad": _grupo(
+            _si(not m.get("committed_secret_files"), 14),
+            _si(m.get("hardcoded_secret_file_count", 0) == 0, 10),
+            _si(m.get("gitignore_covers_env", False), 6, aplica=not libreria),
+            # Gitleaks solo acredita si de verdad llego a ejecutarse: si fallo o
+            # se agoto el tiempo, no se puede afirmar que no haya secretos.
+            _si(m.get("secret_scan_available", False) and m.get("leaked_secret_count", 1) == 0, 20),
+        ),
+        "Integridad": _grupo(
+            codigo,
+            _si(con_lockfile or sin_dependencias, 8,
+                aplica=con_lockfile or sin_dependencias or m.get("lockfile_expected", True)),
+            _si(sin_dependencias or (estado == "ok" and m.get("vulnerable_dependency_count", 1) == 0), 18,
+                aplica=aplica_vulnerabilidades),
+        ),
     }
 
 
-def _score_activity(m: dict) -> float:
+def _flexibilidad(m: dict) -> dict[str, Criterio]:
+    """Flexibilidad (ISO 25010:2023, antes portabilidad).
+
+    Sub-caracteristicas cubiertas:
+    - Instalabilidad: contenedor o paquete publicable, dependencias fijadas.
+    - Adaptabilidad: configuracion por entorno, sin rutas de una maquina.
+    """
+    libreria = m.get("is_library", False)
+    con_lockfile = m.get("has_dependency_lockfile", False) or m.get("has_no_dependencies", False)
+    por_entorno = m.get("uses_environment_config", False)
+    return {
+        "Instalabilidad": _grupo(
+            # Una libreria se instala con su gestor de paquetes.
+            _si(libreria or m.get("has_container_definition", False), 25),
+            _si(con_lockfile, 25, aplica=con_lockfile or m.get("lockfile_expected", True)),
+        ),
+        "Adaptabilidad": _grupo(
+            _si(por_entorno, 12, aplica=not libreria),
+            _si(m.get("has_env_example", False), 8, aplica=not libreria and por_entorno),
+            _si(m.get("hardcoded_absolute_path_count", 0) == 0, 6),
+            # Suma a quien lo tiene; a una aplicacion pequena no se le exige.
+            _si(True, 4, aplica=not libreria and m.get("has_infrastructure_as_code", False)),
+            # Lo que hace adaptable a una libreria es probarla en varias
+            # versiones y sistemas.
+            _si(m.get("ci_has_matrix", False), 12, aplica=libreria),
+        ),
+        "Automatización (CI/CD)": _grupo(
+            _si(m.get("has_ci", False), 8),
+            _si(m.get("ci_runs_tests", False), 7),
+            _si(m.get("ci_runs_lint", False), 3),
+            _si(m.get("ci_has_deploy_stage", False), 2),
+        ),
+    }
+
+
+def _actividad(m: dict) -> dict[str, Criterio]:
     """Actividad del proyecto.
 
     OJO: esta dimension NO pertenece a ISO/IEC 25010. Es un anadido del spec
     de QalitiRadar, util para juzgar si un proyecto esta vivo, pero no forma
     parte de la norma. Ver docs/ISO_25010_MAPPING.md.
     """
-    if m.get("activity_scan_status") != "ok":
+    if m.get("activity_scan_status") != "ok" or m.get("is_archived"):
         return {}
-    if m.get("is_archived"):
-        return {}
-
     dias = m.get("days_since_last_push")
-    frescura = 0.0 if dias is None else _tiered(-dias, [(-365, 10), (-180, 25), (-90, 40), (-30, 55)])
-    # Senales de que el proyecto se cuida y se presenta.
-    cuidado = (
-        _award(m.get("has_description", False), 12)
-        + _award(m.get("has_topics", False), 8)
-    )
-    # Interes de terceros: no es calidad por si mismo, pero si senal de uso
-    # real y de que hay ojos encima del codigo.
-    interes = _tiered(m.get("stars", 0), [(1, 5), (10, 12), (100, 18)]) + _tiered(
-        m.get("forks", 0), [(1, 3), (10, 7)]
-    )
-    return {"Frescura": frescura, "Cuidado del proyecto": cuidado, "Interés de terceros": interes}
+    return {
+        "Frescura": (0.0 if dias is None else _tiered(-dias, [(-365, 10), (-180, 25), (-90, 40), (-30, 55)]), 55.0),
+        # Senales de que el proyecto se cuida y se presenta.
+        "Cuidado del proyecto": _grupo(_si(m.get("has_description", False), 12), _si(m.get("has_topics", False), 8)),
+        # Interes de terceros: no es calidad por si mismo, pero si senal de uso
+        # real y de que hay ojos encima del codigo.
+        "Interés de terceros": _grupo(
+            _tramos(m.get("stars", 0), [(1, 5), (10, 12), (100, 18)]), _tramos(m.get("forks", 0), [(1, 3), (10, 7)])
+        ),
+    }
 
 
 DIMENSION_RUBRICS = {
-    "functional_suitability": _score_documentation,
-    "reliability": _score_reliability,
-    "maintainability": _score_maintainability,
-    "security": _score_security,
-    "portability": _score_portability,
-    "project_activity": _score_activity,
+    "functional_suitability": _documentacion,
+    "reliability": _fiabilidad,
+    "maintainability": _mantenibilidad,
+    "security": _seguridad,
+    "portability": _flexibilidad,
+    "project_activity": _actividad,
 }
 
 
 def score_dimension(dimension: str, metrics: dict, findings: list[FindingData]) -> float:
     """Puntua una dimension de 0 a 100 sumando evidencia positiva.
 
-    Una dimension sin rubrica todavia (seguridad, portabilidad, actividad)
-    devuelve 0: no se puede acreditar calidad que aun no se mide, y darle 100
-    por defecto es justamente el error que este modulo corrige.
+    Una dimension sin rubrica o sin nada que mirar devuelve 0: no se puede
+    acreditar calidad que no se ha medido.
     """
     rubric = DIMENSION_RUBRICS.get(dimension)
     if rubric is None:
         return 0.0
-    return round(max(0.0, min(100.0, sum(rubric(metrics).values()))), 2)
+    puntos = sum(p for p, _ in _sobre_100(rubric(metrics)).values())
+    return round(max(0.0, min(100.0, puntos)), 2)
 
 
 # --- Desglose por subcaracteristica (ISO/IEC 25010:2023) ---------------------
@@ -751,8 +799,16 @@ def subcharacteristics(dimension: str, metrics: dict, *, url: bool = False) -> l
         return _desglose_de_mantenibilidad(metrics)
     if dimension not in rubricas:
         return []
-    puntos = rubricas[dimension](metrics)
     grupos, sin_medir = desgloses[dimension]
+    if url:
+        puntos = rubricas[dimension](metrics)
+    elif escalado := _sobre_100(rubricas[dimension](metrics)):
+        # Los maximos dependen de lo que aplica a este proyecto.
+        puntos = {nombre: p for nombre, (p, _) in escalado.items()}
+        sin_medir = [n for n, _, iso in grupos if iso and escalado[n][1] == 0] + sin_medir
+        grupos = [(n, round(escalado[n][1], 2), iso) for n, _, iso in grupos if escalado[n][1] > 0]
+    else:
+        puntos = {}
     origenes: dict[str, str] = {}
     if url and dimension == "accessibility" and _tiene_axe(metrics):
         grupos = [("Sin violaciones graves (axe-core)", 60, False), ("Reglas superadas (axe-core)", 40, False)]
@@ -811,7 +867,9 @@ def calculate_overall_score(
 
     severities = {f.severity for f in (findings or [])}
     if "critical" in severities:
-        score = min(score, CRITICAL_FINDING_SCORE_CAP)
+        # Se reparte de 0 a 40 en vez de cortar: con un corte, todos los
+        # inseguros sacaban el mismo 40 y arreglar algo no se notaba.
+        score = score * CRITICAL_FINDING_SCORE_CAP / 100
     elif "high" in severities:
         score = min(score, HIGH_FINDING_SCORE_CAP)
 

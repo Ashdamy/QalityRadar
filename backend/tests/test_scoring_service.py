@@ -114,22 +114,21 @@ def test_a_one_line_readme_earns_far_less_than_a_real_one():
 
 
 def test_maintainability_rewards_real_signals_not_mere_existence():
-    desnudo = score_dimension("maintainability", {"code_file_count": 3, "average_file_lines": 900, "largest_file_lines": 2000}, [])
+    desnudo = score_dimension("maintainability", {"code_file_count": 3, "average_file_lines": 900, "long_file_ratio": 0.7}, [])
     cuidado = score_dimension(
         "maintainability",
         {
             "code_file_count": 50,
             "average_file_lines": 120,
-            "largest_file_lines": 300,
+            "long_file_ratio": 0.0,
             "has_gitignore": True,
             "has_dependency_manifest": True,
             "has_linter_config": True,
             "top_level_directory_count": 4,
-            "project_shape": "fullstack",
             "average_function_lines": 18,
             "comment_ratio": 0.12,
             "function_documentation_ratio": 0.7,
-            "max_nesting_depth": 3,
+            "deep_nesting_ratio": 0.0,
             "type_annotation_ratio": 0.9,
             "duplicated_file_count": 0,
         },
@@ -192,7 +191,15 @@ def test_a_high_finding_caps_the_overall_score_less_severely():
 
 def test_the_cap_never_raises_a_low_score():
     bajo = {"reliability": 10.0}
-    assert calculate_overall_score(bajo, [_finding("critical")]) == 10.0
+    assert calculate_overall_score(bajo, [_finding("critical")]) <= 10.0
+    assert calculate_overall_score(bajo, [_finding("high")]) == 10.0
+
+
+def test_con_un_fallo_critico_arreglar_lo_demas_se_sigue_notando():
+    """Con un corte seco, todos los inseguros sacaban el mismo 40."""
+    critico = [_finding("critical")]
+    assert calculate_overall_score({"reliability": 100.0}, critico) == 40.0
+    assert calculate_overall_score({"reliability": 50.0}, critico) == 20.0
 
 
 def test_minor_findings_do_not_cap_the_score():

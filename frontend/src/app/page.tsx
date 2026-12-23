@@ -71,9 +71,9 @@ const DIMENSIONES = [
 ];
 
 const CALIBRACION = [
-  { proyecto: "axios/axios", nota: 68 },
-  { proyecto: "pallets/flask", nota: 64 },
-  { proyecto: "octocat/Hello-World", nota: 7 },
+  { proyecto: "axios/axios", nota: 97 },
+  { proyecto: "pallets/flask", nota: 88 },
+  { proyecto: "OWASP/NodeGoat", nota: 30 },
 ];
 
 const FUNCIONES = [
@@ -318,7 +318,7 @@ export default function Landing() {
               </p>
             </div>
             <figure className="rounded-2xl border border-border bg-surface p-8">
-              <figcaption className="mb-5 text-sm text-muted">Contrastada con proyectos de calidad conocida</figcaption>
+              <figcaption className="mb-5 text-sm text-muted">Contrastada con proyectos conocidos. NodeGoat es inseguro a propósito</figcaption>
               <div className="flex flex-col gap-5">
                 {CALIBRACION.map((c) => (
                   <div key={c.proyecto}>
