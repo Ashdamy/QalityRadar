@@ -1,3 +1,4 @@
+import subprocess
 import pytest
 
 from app.services.repo_service import validate_branch, validate_clone_url
@@ -70,3 +71,12 @@ def test_temp_directory_is_removed_even_when_body_raises():
             captured = repo_dir
             raise RuntimeError("fallo de prueba")
     assert captured is not None and not captured.exists()
+
+
+def test_el_mensaje_del_commit_conserva_las_tildes(tmp_path):
+    """En Windows se leía con la tabla del sistema: «según» salía «segÃºn»."""
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=p", "-c", "user.email=p@example.com"]
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "mensaje.txt").write_text("Corrección según el diseño", encoding="utf-8")
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-F", str(tmp_path / "mensaje.txt")], check=True)
+    assert read_head_commit(tmp_path)[1] == "Corrección según el diseño"
