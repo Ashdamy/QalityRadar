@@ -54,11 +54,12 @@ def es_archivo_de_prueba(ruta: str) -> bool:
     )
 
 
-def es_material_ficticio(ruta: str | None) -> bool:
+def es_material_ficticio(ruta: str | None, salvo: frozenset[str] = frozenset()) -> bool:
     """Rutas donde una credencial es casi siempre ficticia: pruebas, ejemplos o manual.
 
     Se comparan directorios enteros y no trozos de texto: `latest/config.py`
-    contiene "test/" y no es una prueba.
+    contiene "test/" y no es una prueba. `salvo` son carpetas que quien llama
+    no quiere dar por ficticias.
     """
     if not ruta:
         return False
@@ -71,7 +72,7 @@ def es_material_ficticio(ruta: str | None) -> bool:
         # src/main/java/org/springframework/samples/petclinic.
         directorios = directorios[: directorios.index("src")]
     return (
-        any(d in DIRECTORIOS_DE_EJEMPLO | DIRECTORIOS_DE_DOCUMENTACION for d in directorios)
+        any(d in (DIRECTORIOS_DE_EJEMPLO | DIRECTORIOS_DE_DOCUMENTACION) - salvo for d in directorios)
         or nombre.startswith(NOMBRES_DE_DOCUMENTACION)
         or nombre.endswith(EXTENSIONES_DE_DOCUMENTACION)
     )

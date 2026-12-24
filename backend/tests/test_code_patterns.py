@@ -1,8 +1,10 @@
 """Semgrep: lo confirmado limita la nota, lo dudoso solo avisa."""
 
 import json
+import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -54,9 +56,99 @@ def test_varios_sitios_del_mismo_fallo_son_un_hallazgo(monkeypatch, tmp_path):
     assert r.metrics["confirmed_flaw_count"] == 8
 
 
-def test_los_ejemplos_y_las_pruebas_no_cuentan(monkeypatch, tmp_path):
-    r = _analizar(monkeypatch, tmp_path, [_caso(ruta="/repo/tests/a.js"), _caso(ruta="/repo/docs/a.py")])
+def test_las_pruebas_no_cuentan(monkeypatch, tmp_path):
+    r = _analizar(monkeypatch, tmp_path, [_caso(ruta="/repo/tests/a.js"), _caso(ruta="/repo/docs/a.py", certeza="media")])
     assert r.findings == [] and r.metrics["confirmed_flaw_count"] == 0
+
+
+@pytest.mark.parametrize("ruta", ["/repo/docs/a.py", "/repo/examples/a.py"])
+def test_lo_confirmado_en_un_ejemplo_se_avisa_sin_quitar_nota(monkeypatch, tmp_path, ruta):
+    r = _analizar(monkeypatch, tmp_path, [_caso(ruta=ruta)])
+    (f,) = r.findings
+    assert f.severity == "low" and "no baja la nota" in f.description and es_de_semgrep(f.title)
+    assert (r.metrics["confirmed_flaw_count"], r.metrics["possible_flaw_count"]) == (0, 0)
+
+
+@pytest.mark.parametrize("ruta", ["/repo/site/a.py", "/repo/website/a.py", "/repo/build/a.py", "/repo/lib/vendor/a.php"])
+def test_un_fallo_confirmado_no_se_esconde_en_una_carpeta(monkeypatch, tmp_path, ruta):
+    r = _analizar(monkeypatch, tmp_path, [_caso(ruta=ruta)])
+    assert [f.severity for f in r.findings] == ["critical"]
+
+
+def _orden(monkeypatch, repo):
+    vistas = []
+
+    def _sandbox(imagen, orden, *a, **k):
+        vistas.append(orden[-1])
+        return SandboxResult('{"results": [], "paths": {"scanned": ["/repo/a.py"]}}', "", 0, False)
+
+    monkeypatch.setattr(code_patterns, "run_in_sandbox", _sandbox)
+    r = CodePatternsAnalyzer().analyze(repo)
+    assert "{" not in vistas[0]
+    return vistas[0], r
+
+
+def _escribe(repo, **archivos):
+    for ruta, texto in archivos.items():
+        destino = repo / ruta
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(texto, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "archivos, se_mira",
+    [
+        ({"build/app.py": "x = 1"}, True),
+        ({"build/server.js": "app.get('/', (req, res) => eval(req.query.x))"}, True),
+        # Una libreria compilada no atiende peticiones: mirarla solo gasta tiempo.
+        ({"build/lib.js": "export const suma = (a, b) => a + b"}, False),
+        ({"build/server.min.js": "eval(req.query.x)"}, False),
+        ({"build/tests/app.py": "x = 1"}, False),
+    ],
+)
+def test_build_se_mira_solo_si_tiene_un_servidor(monkeypatch, tmp_path, archivos, se_mira):
+    _escribe(tmp_path, **archivos)
+    orden, _ = _orden(monkeypatch, tmp_path)
+    assert ("--exclude build " not in orden) == se_mira
+    assert "--exclude dist " in orden and "--exclude vendor " in orden
+
+
+def test_el_vendor_de_go_se_omite_y_uno_cualquiera_no(monkeypatch, tmp_path):
+    _escribe(tmp_path, **{"vendor/modules.txt": "", "vendor/x/a.go": "package x"})
+    assert "--exclude vendor " not in _orden(monkeypatch, tmp_path)[0]
+    _escribe(tmp_path, **{"go.mod": "module x"})
+    assert "--exclude vendor " in _orden(monkeypatch, tmp_path)[0]
+    r = _analizar(monkeypatch, tmp_path, [_caso(ruta="/repo/vendor/x/a.go")])
+    assert r.findings == []
+
+
+def test_un_archivo_enorme_se_dice_y_no_se_da_por_limpio(monkeypatch, tmp_path):
+    relleno = "# relleno\n" * 110_000
+    _escribe(tmp_path, **{"app.py": relleno, "bundle.js": relleno, "tests/datos.py": relleno})
+    _, r = _orden(monkeypatch, tmp_path)
+    assert r.metrics["code_patterns_unread"] == ["app.py"]
+    (falta,) = [
+        f for f in sin_comprobar({"security": r.metrics, "maintainability": {"code_file_count": 3}})
+        if f["id"] == "code_patterns"
+    ]
+    assert falta["essential"] and "app.py" in falta["detail"]
+    assert _seguridad() - _seguridad(code_patterns_unread=["app.py"]) == 12
+
+
+def test_las_reglas_dan_la_gravedad_que_dice_el_documento():
+    """Confirmado es alto o critico. Una redireccion abierta es siempre una sospecha."""
+    reglas = Path(__file__).parents[2] / "analyzer" / "reglas"
+    vistas = 0
+    for archivo in reglas.glob("*.yml"):
+        for bloque in archivo.read_text(encoding="utf-8").split("\n  - id: ")[1:]:
+            dato = lambda campo: re.search(rf"^\s+{campo}: (\S+)", bloque, re.M).group(1)
+            gravedad = code_patterns._gravedad(dato("grupo"), dato("certeza"), dato("severity"))
+            if dato("grupo") == "redireccion-abierta":
+                assert gravedad == "medium", bloque[:40]
+            if dato("certeza") == "alta":
+                assert gravedad in code_patterns.CONFIRMADAS, bloque[:40]
+            vistas += 1
+    assert vistas > 30
 
 
 @pytest.mark.parametrize("como", [{"codigo": 2}, {"vencido": True}, {"crudo": ""}, {"crudo": "{}"}])
@@ -65,7 +157,7 @@ def test_si_no_termina_no_dice_que_este_limpio(monkeypatch, tmp_path, como):
     assert r.metrics["code_patterns_status"] in ("error", "timeout")
     assert "confirmed_flaw_count" not in r.metrics
     faltan = {f["id"]: f for f in sin_comprobar({"security": r.metrics, "maintainability": {"code_file_count": 3}})}
-    assert faltan["code_patterns"]["essential"] is False
+    assert faltan["code_patterns"]["essential"] is True
 
 
 def test_un_lenguaje_sin_reglas_se_dice(monkeypatch, tmp_path):
@@ -74,7 +166,7 @@ def test_un_lenguaje_sin_reglas_se_dice(monkeypatch, tmp_path):
         f for f in sin_comprobar({"security": r.metrics, "maintainability": {"code_file_count": 3}})
         if f["id"] == "code_patterns"
     ]
-    assert "lenguajes que aún no revisamos" in f["detail"]
+    assert "lenguajes que aún no revisamos" in f["detail"] and not f["essential"]
 
 
 # --- La nota ------------------------------------------------------------------
@@ -173,6 +265,15 @@ def test_semgrep_funciona_en_el_sandbox_y_no_se_deja_enganar(proyecto):
     r = CodePatternsAnalyzer().analyze(proyecto)
     assert r.metrics["code_patterns_status"] == "ok"
     assert [f.title for f in r.findings if f.severity == "critical"] == [GRUPOS["ejecucion-codigo"][0]]
+
+
+@con_imagen
+def test_semgrep_mira_build_en_el_sandbox_si_hay_un_servidor(proyecto):
+    (proyecto / "build").mkdir(mode=0o755)
+    (proyecto / "app.js").rename(proyecto / "build" / "app.js")
+    (proyecto / "index.js").write_text("console.log(1)\n", encoding="utf-8")
+    r = CodePatternsAnalyzer().analyze(proyecto)
+    assert [f.file_path for f in r.findings if f.severity == "critical"] == ["build/app.js:3"]
 
 
 @con_imagen

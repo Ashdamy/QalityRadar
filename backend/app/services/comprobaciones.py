@@ -52,7 +52,8 @@ COMPROBACIONES: tuple[Comprobacion, ...] = (
         DEPENDENCIAS, "security", "vulnerability_scan_status", "Vulnerabilidades en las dependencias", esencial=True
     ),
     Comprobacion(
-        FALLOS, "security", "code_patterns_status", "Fallos de seguridad en el código", peso=2.0, mueve_la_nota=True
+        FALLOS, "security", "code_patterns_status", "Fallos de seguridad en el código", peso=2.0,
+        esencial=True, mueve_la_nota=True,
     ),
     Comprobacion("portability", "portability", "has_container_definition", "Instalación y configuración"),
     Comprobacion("cicd", "portability", "has_ci", "Integración continua"),
@@ -79,15 +80,16 @@ def _hecha(c: Comprobacion, metricas: dict) -> float:
     if c.id == SECRETOS:
         return 1.0 if metricas.get("secret_scan_available") else 0.0
     if c.id == FALLOS:
-        return 1.0 if metricas[c.huella] == "ok" else 0.0
+        return 1.0 if metricas[c.huella] == "ok" and not metricas.get("code_patterns_unread") else 0.0
     if c.id == DEPENDENCIAS:
-        estado = str(metricas[c.huella])
-        if estado in ("ok", "sin dependencias"):
-            return 1.0
-        # Da igual si fallo la consulta o si no habia versiones que consultar:
-        # si no se miro ninguna, no se sabe nada.
-        return 0.5 if metricas.get("checked_dependency_count") and not estado.startswith("no se pudo") else 0.0
+        # "ok" ya exige conocer la version de al menos la mitad. Con menos no
+        # basta: fijar una de veinte daba el apto.
+        return 1.0 if metricas[c.huella] in ("ok", "sin dependencias") else 0.0
     return 1.0
+
+
+def _es_esencial(c: Comprobacion, metricas: dict, hecha: float) -> bool:
+    return c.esencial and hecha == 0 and not (c.id == FALLOS and metricas.get(c.huella) == "sin lenguajes")
 
 
 def _detalle(c: Comprobacion, metricas: dict) -> str:
@@ -101,12 +103,18 @@ def _detalle(c: Comprobacion, metricas: dict) -> str:
             return "No encontramos dependencias que sepamos leer, así que no se buscaron vulnerabilidades en ellas."
         if estado.startswith("sin versiones"):
             return "El repositorio no fija la versión de sus dependencias, así que no se pudo saber si son vulnerables."
-        if _hecha(c, metricas) == 0:
-            return _DEPENDENCIAS_SIN_MIRAR
-        return "Las dependencias solo se revisaron en parte, porque el repositorio no fija todas las versiones."
+        if estado.startswith("solo se conoce"):
+            return (
+                "El repositorio no fija la versión de la mayoría de sus dependencias, "
+                "así que solo se buscaron vulnerabilidades en unas pocas."
+            )
+        return _DEPENDENCIAS_SIN_MIRAR
     if c.id == FALLOS:
         if metricas.get(c.huella) == "sin lenguajes":
             return "No buscamos fallos de seguridad en el código: está en lenguajes que aún no revisamos."
+        if metricas.get(c.huella) == "ok":
+            grandes = ", ".join(metricas.get("code_patterns_unread", ()))
+            return f"No buscamos fallos de seguridad en estos archivos porque son demasiado grandes: {grandes}."
         return "No se buscaron a fondo fallos de seguridad en el código, como inyecciones SQL."
     return f"{c.nombre}: no se pudo comprobar y no se tuvo en cuenta."
 
@@ -114,8 +122,8 @@ def _detalle(c: Comprobacion, metricas: dict) -> str:
 def sin_comprobar(metricas_por_dimension: dict[str, dict]) -> list[dict]:
     """Lo que no se comprobo o se comprobo a medias, lo esencial primero.
 
-    `essential` marca lo que impide dar un apto. Las dependencias revisadas
-    solo en parte se cuentan, pero no lo impiden.
+    `essential` marca lo que impide dar un apto. Un lenguaje para el que no
+    hay reglas se cuenta, pero no lo impide: es un limite nuestro, no un fallo.
     """
     if not any(metricas_por_dimension.values()):
         # Analisis antiguos sin metricas guardadas: no se sabe que se hizo.
@@ -129,7 +137,7 @@ def sin_comprobar(metricas_por_dimension: dict[str, dict]) -> list[dict]:
         # igual. Lo demas no tenia nada que mirar.
         if hecha < 1 and (con_codigo or c.id == SECRETOS):
             faltan.append(
-                {"id": c.id, "label": c.nombre, "essential": c.esencial and hecha == 0, "detail": _detalle(c, metricas)}
+                {"id": c.id, "label": c.nombre, "essential": _es_esencial(c, metricas, hecha), "detail": _detalle(c, metricas)}
             )
     return sorted(faltan, key=lambda f: not f["essential"])
 

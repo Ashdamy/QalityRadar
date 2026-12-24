@@ -11,12 +11,14 @@ sospecha.
 """
 
 import json
+import os
+import re
 from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData
-from app.analyzers.repository.rutas import es_material_ficticio
+from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio
 from app.analyzers.repository.secrets_scan import ANALYZER_IMAGE, _strip_container_prefix
 from app.utils.sandbox import run_in_sandbox
 
@@ -25,14 +27,26 @@ SEMGREP_TIMEOUT_SECONDS = 200
 REGLAS_EN_LA_IMAGEN = "/opt/reglas"
 REPORT_PATH = "/tmp/semgrep.json"
 MAX_UBICACIONES = 5
+MAX_BYTES = 1_000_000
+
+_JS = frozenset({".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"})
+_CON_REGLAS = _JS | {".py", ".php", ".java", ".go"}
+# Suelen traer copias de librerias o codigo generado, pero tambien pueden traer
+# el servidor: se excluyen solo si no hay nada que mirar dentro.
+_CARPETAS_DUDOSAS = ("vendor", "dist", "build")
+# Donde empieza todo fallo confirmado en JavaScript. Una libreria de navegador
+# compilada no lee peticiones.
+_LEE_PETICIONES = re.compile(rb"\b(req|request|ctx)\s*\.\s*(query|body|params|headers|cookies|request)\b")
+# La carpeta de la propia web se llama asi a menudo; no es un manual.
+_CARPETAS_DE_LA_WEB = frozenset({"site", "website"})
 
 # El proyecto analizado no puede esconder nada: ni con comentarios `nosemgrep`
 # ni con su propio `.semgrepignore`.
-ORDEN = (
+_ORDEN = (
     f"semgrep scan --config {REGLAS_EN_LA_IMAGEN} --metrics off --disable-version-check --oss-only "
     "--disable-nosem --no-git-ignore --x-ignore-semgrepignore-files "
-    "--exclude node_modules --exclude vendor --exclude dist --exclude build --exclude .git --exclude '*.min.*' "
-    "--jobs 1 --max-memory 350 --timeout 5 --timeout-threshold 3 --max-target-bytes 1000000 "
+    "--exclude node_modules --exclude .git --exclude '*.min.*' {excluir}"
+    f"--jobs 1 --max-memory 350 --timeout 5 --timeout-threshold 3 --max-target-bytes {MAX_BYTES} "
     f"--json --output {REPORT_PATH} /repo >/dev/null 2>&1; "
     f"codigo=$?; cat {REPORT_PATH} 2>/dev/null; exit $codigo"
 )
@@ -105,8 +119,9 @@ GRUPOS: dict[str, tuple[str, str, str]] = {
 # tan graves como una clave publicada.
 GRUPOS_CRITICOS = frozenset({"inyeccion-sql", "inyeccion-comandos", "ejecucion-codigo", "deserializacion"})
 CONFIRMADAS = ("critical", "high")
+EN_EJEMPLOS = "ejemplo"
 
-_ORDEN_GRAVEDAD = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+_ORDEN_GRAVEDAD = {"critical": 0, "high": 1, "medium": 2, "low": 3, EN_EJEMPLOS: 4}
 
 
 def _gravedad(grupo: str, certeza: str, severidad: str) -> str:
@@ -117,12 +132,56 @@ def _gravedad(grupo: str, certeza: str, severidad: str) -> str:
     return "medium" if certeza == "alta" else "low"
 
 
+def _de_terceros(carpeta: Path) -> bool:
+    """Un `vendor` que escribio Go o Composer: sus fallos los mira OSV por version."""
+    return ((carpeta / "modules.txt").is_file() and (carpeta.parent / "go.mod").is_file()) or (
+        (carpeta / "autoload.php").is_file() and (carpeta.parent / "composer.json").is_file()
+    )
+
+
+def _que_mirar(repo_dir: Path) -> tuple[list[str], list[str], list[str]]:
+    """(carpetas a excluir, carpetas de terceros, archivos demasiado grandes)."""
+    con_codigo: set[str] = set()
+    terceros: list[str] = []
+    grandes: list[str] = []
+    for raiz, carpetas, archivos in os.walk(repo_dir):
+        carpeta = Path(raiz)
+        for c in list(carpetas):
+            if c in ("node_modules", ".git") or (c == "vendor" and _de_terceros(carpeta / c)):
+                carpetas.remove(c)
+                if c == "vendor":
+                    terceros.append((carpeta / c).relative_to(repo_dir).as_posix() + "/")
+        for nombre in archivos:
+            ruta = carpeta / nombre
+            if ruta.suffix.lower() not in _CON_REGLAS or ".min." in nombre.lower() or ruta.is_symlink():
+                continue
+            relativa = ruta.relative_to(repo_dir)
+            dudosas = (set(_CARPETAS_DUDOSAS) - con_codigo).intersection(relativa.parts[:-1])
+            try:
+                grande = ruta.stat().st_size > MAX_BYTES
+                if not (grande or dudosas):
+                    continue
+                if es_material_ficticio(relativa.as_posix(), salvo=_CARPETAS_DE_LA_WEB):
+                    continue
+                if ruta.suffix.lower() in _JS and not _LEE_PETICIONES.search(ruta.read_bytes()):
+                    continue
+            except OSError:
+                continue
+            if grande:
+                grandes.append(relativa.as_posix())
+            else:
+                con_codigo |= dudosas
+    return [c for c in _CARPETAS_DUDOSAS if c not in con_codigo], terceros, sorted(grandes)
+
+
 class CodePatternsAnalyzer:
     name = "code_patterns"
 
     def analyze(self, repo_dir: Path) -> AnalyzerResult:
+        excluir, terceros, grandes = _que_mirar(repo_dir)
+        orden = _ORDEN.replace("{excluir}", "".join(f"--exclude {c} " for c in excluir))
         result = run_in_sandbox(
-            ANALYZER_IMAGE, ["sh", "-c", ORDEN], repo_dir, timeout_seconds=SEMGREP_TIMEOUT_SECONDS
+            ANALYZER_IMAGE, ["sh", "-c", orden], repo_dir, timeout_seconds=SEMGREP_TIMEOUT_SECONDS
         )
         if result.timed_out:
             return _sin_resultado("timeout")
@@ -130,15 +189,21 @@ class CodePatternsAnalyzer:
         if result.exit_code != 0 or informe is None:
             return _sin_resultado("error")
 
-        # Los ejemplos y las pruebas hacen cosas inseguras a proposito.
+        # Las pruebas hacen cosas inseguras a proposito y no cuentan. En los
+        # ejemplos y el manual solo se avisa de lo confirmado, sin quitar nota.
         casos: dict[tuple[str, str], list[dict]] = defaultdict(list)
         for r in informe["results"]:
             ruta = _strip_container_prefix(r["path"])
             extra = r.get("extra", {})
             meta = extra.get("metadata", {})
-            if es_material_ficticio(ruta) or meta.get("grupo") not in GRUPOS:
+            if es_archivo_de_prueba(ruta) or ruta.startswith(tuple(terceros)) or meta.get("grupo") not in GRUPOS:
                 continue
             gravedad = _gravedad(meta["grupo"], meta.get("certeza", "media"), extra.get("severity", "WARNING"))
+            ejemplo = es_material_ficticio(ruta, salvo=_CARPETAS_DE_LA_WEB)
+            if gravedad not in CONFIRMADAS and (ejemplo or set(_CARPETAS_DUDOSAS).intersection(ruta.split("/")[:-1])):
+                continue
+            if ejemplo:
+                gravedad = EN_EJEMPLOS
             sitio = {"donde": f"{ruta}:{r['start']['line']}", "cwe": meta.get("cwe"), "mensaje": extra.get("message", "")}
             if sitio not in casos[(meta["grupo"], gravedad)]:
                 casos[(meta["grupo"], gravedad)].append(sitio)
@@ -147,6 +212,7 @@ class CodePatternsAnalyzer:
         metrics = {
             "code_patterns_status": "ok" if mirados else "sin lenguajes",
             "code_patterns_files": len(mirados),
+            "code_patterns_unread": grandes[:MAX_UBICACIONES],
             # Confirmados: se siguio el dato. Son los que quitan todos los puntos.
             "confirmed_flaw_count": sum(len(v) for (_, g), v in casos.items() if g in CONFIRMADAS),
             "possible_flaw_count": sum(len(v) for (_, g), v in casos.items() if g == "medium"),
@@ -168,7 +234,9 @@ def _hallazgo(grupo: str, gravedad: str, sitios: list[dict]) -> FindingData:
     lista = ", ".join(s["donde"] for s in sitios[:MAX_UBICACIONES])
     resto = len(sitios) - MAX_UBICACIONES
     detalle = f"{sitios[0]['mensaje']} {riesgo}".strip()
-    if gravedad not in CONFIRMADAS:
+    if gravedad == EN_EJEMPLOS:
+        detalle += " Está en una carpeta de ejemplos o documentación, así que no baja la nota: comprueba que no se publica."
+    elif gravedad not in CONFIRMADAS:
         detalle += " Es una sospecha: conviene mirarlo a mano."
     if len(sitios) > 1:
         detalle += f" Aparece en {len(sitios)} sitios: {lista}" + (f" y {resto} más." if resto > 0 else ".")
@@ -176,7 +244,7 @@ def _hallazgo(grupo: str, gravedad: str, sitios: list[dict]) -> FindingData:
         detalle += f" ({sitios[0]['cwe']})"
     return FindingData(
         type="security",
-        severity=gravedad,
+        severity="low" if gravedad == EN_EJEMPLOS else gravedad,
         title=titulo if gravedad in CONFIRMADAS else f"Posible: {titulo[0].lower() + titulo[1:] if not titulo.startswith('XSS') else titulo}",
         description=detalle,
         file_path=sitios[0]["donde"],

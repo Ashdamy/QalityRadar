@@ -606,7 +606,9 @@ def _seguridad(m: dict) -> dict[str, Criterio]:
     # sospechas y ninguno si hay un fallo confirmado. Sin el (no corrio, o es un
     # analisis anterior) se puntua por texto, como siempre.
     if m.get("code_patterns_status") == "ok":
-        codigo = (0.0 if m.get("confirmed_flaw_count", 0) else 12.0 if _hay_sospechas(m) else 24.0, 24.0)
+        # Un archivo que no se pudo leer tampoco acredita que este limpio.
+        dudas = _hay_sospechas(m) or m.get("code_patterns_unread")
+        codigo = (0.0 if m.get("confirmed_flaw_count", 0) else 12.0 if dudas else 24.0, 24.0)
     else:
         codigo = _grupo(
             _si(m.get("dangerous_eval_file_count", 0) == 0, 12), _si(m.get("sql_concatenation_file_count", 0) == 0, 12)

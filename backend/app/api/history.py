@@ -194,13 +194,16 @@ def get_progress(
     if not puntuaciones:
         return ProgressOut(total_analyses=len(completados))
 
-    mejor_analisis, mejor = max(puntuaciones, key=lambda par: par[1])
     primero = puntuaciones[0][1]
     # La actual es la del ultimo analisis, aunque no tenga nota: una anterior ya
     # no describe el proyecto.
     ultima = completados[-1].overall_score
     actual = float(ultima) if ultima is not None else None
-    pendientes = _pendientes(db, [puntuaciones[0][0], completados[-1]])
+    pendientes = _pendientes(db, completados)
+    # La mejor, entre las que comprobaron lo mismo que la ultima nota: un 75 sin
+    # buscar secretos no es mejor que el 40 de cuando aparecio la clave.
+    referencia = pendientes[puntuaciones[-1][0].id]
+    mejor_analisis, mejor = max((p for p in puntuaciones if pendientes[p[0].id] == referencia), key=lambda par: par[1])
     comparables = pendientes[puntuaciones[0][0].id] == pendientes[completados[-1].id]
     dias = (completados[-1].created_at - completados[0].created_at).days
 

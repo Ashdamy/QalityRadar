@@ -283,7 +283,7 @@ rules:
 
   - id: js-open-redirect
     languages: [javascript, typescript]
-    severity: WARNING
+    severity: ERROR
     message: Se redirige al usuario a una URL que puede controlar con datos de la petición. Un atacante podría llevar a la víctima a un sitio falso para robar información.
     mode: taint
     options:
@@ -326,7 +326,8 @@ rules:
           - pattern: res.redirect($URL, ...)
           - focus-metavariable: $URL
     metadata:
-      certeza: alta
+      # Comprobar el destino a mano es lo habitual y no se reconoce: es una sospecha.
+      certeza: media
       grupo: redireccion-abierta
       cwe: CWE-601
 
