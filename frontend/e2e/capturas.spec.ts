@@ -68,9 +68,9 @@ test.describe("con GitHub conectado", () => {
     await guardar(page, "04-resultado-del-analisis");
 
     // Con una característica elegida: enseña de dónde sale su nota.
-    await page.getByRole("button", { name: /^Seguridad/ }).click();
+    await page.getByRole("button", { name: /^Seguridad: / }).click();
     await guardar(page, "04b-dimensiones");
-    await page.getByRole("button", { name: /^Todo el informe/ }).click();
+    await page.getByRole("button", { name: "Ver todo" }).click();
 
     // 3. El enlace público
     await page.getByRole("button", { name: "Compartir", exact: true }).click();

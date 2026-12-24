@@ -33,7 +33,7 @@ export default function SharedReportPage({
   }, [token]);
 
   return (
-    <main className="flex min-h-screen w-full flex-col bg-bg text-text">
+    <main className="flex min-h-screen w-full flex-col bg-panel text-text">
       <div className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-8">
         <Link
           href="/"

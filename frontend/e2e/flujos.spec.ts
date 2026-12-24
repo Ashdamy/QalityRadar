@@ -65,30 +65,37 @@ test.describe("Flujo de URL, de principio a fin", () => {
     // -- El resultado tiene contenido real ---------------------------------
     await expect(page.getByRole("heading", { name: "example.com" })).toBeVisible();
     await expect(page.getByText("de 100", { exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "De dónde sale la nota" })).toBeVisible();
     await expect(page.getByText(/La confianza de la medición es del/)).toBeVisible();
     // Un informe de web se sigue viendo, pero no se puede pedir otro.
     await expect(page.getByRole("button", { name: "Volver a analizar" })).toHaveCount(0);
 
-    // -- Al elegir un arreglo, su detalle sale al lado ---------------------
-    const detalle = page.getByRole("complementary", { name: "Detalle" });
-    const segundo = page.locator("li button[aria-current]").nth(1);
-    await segundo.click();
-    await expect(segundo).toHaveAttribute("aria-current", "true");
-    await expect(detalle.getByText(/^2 de \d+/)).toBeVisible();
-
-    // -- Cada característica filtra la lista -------------------------------
-    await page.getByRole("button", { name: /^Seguridad/ }).click();
-    await expect(page.getByRole("heading", { name: "Seguridad", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: /^Todo el informe/ }).click();
-
-    // -- En el móvil, el detalle se abre y se cierra bajo su fila ----------
-    const escritorio = page.viewportSize()!;
-    await page.setViewportSize({ width: 390, height: 844 });
+    // -- Cada arreglo se abre y se cierra bajo su fila ---------------------
     const primero = page.locator("li button[aria-expanded]").first();
-    await expect(primero).toHaveAttribute("aria-expanded", "true");
+    await expect(primero).toHaveAttribute("aria-expanded", "false");
+    await primero.click();
+    await expect(page.getByRole("heading", { name: "Por qué importa" })).toBeVisible();
     await primero.click();
     await expect(primero).toHaveAttribute("aria-expanded", "false");
+
+    // -- Activar un arreglo simula la nota, y se puede deshacer ------------
+    await page.getByRole("switch").first().click();
+    await expect(page.getByText(/^Nota simulada: \d+ de 100/)).toBeAttached();
+    await page.getByRole("button", { name: "Quitar simulación" }).click();
+    await expect(page.getByRole("switch", { checked: true })).toHaveCount(0);
+
+    // -- Cada placa filtra la lista, también con el teclado ----------------
+    const seguridad = page.getByRole("button", { name: /^Seguridad: / });
+    await seguridad.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Seguridad", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "De dónde sale la nota" })).toBeVisible();
+    await page.getByRole("button", { name: "Ver todo" }).click();
+    await expect(page.getByRole("heading", { name: "Qué arreglar" })).toBeVisible();
+
+    // -- En el móvil nada se sale por los lados ----------------------------
+    const escritorio = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.setViewportSize(escritorio);
 
     // -- Compartir ---------------------------------------------------------

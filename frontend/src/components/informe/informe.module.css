@@ -1,0 +1,159 @@
+/* El informe: el hexágono de la portada, en volumen, y la lista de arreglos. */
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(oklch(1 0 0 / 0.032) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, oklch(1 0 0 / 0.032) 1px, transparent 1px) 0 0 / 40px 40px;
+  mask: radial-gradient(75% 90% at 68% 45%, #000, transparent);
+}
+
+.nota {
+  margin-left: -0.05em;
+  padding-right: 0.08em;
+  font-size: clamp(130px, 17vw, 216px);
+  font-weight: 600;
+  line-height: 0.8;
+  letter-spacing: -0.075em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pila {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.placa {
+  cursor: pointer;
+  transition: opacity 0.35s;
+}
+
+.cuerpo {
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.fuera .cuerpo {
+  transform: translateX(-26px);
+}
+
+.apagada {
+  opacity: 0.34;
+}
+
+.apagada.senalada {
+  opacity: 0.75;
+}
+
+.placa path {
+  transition: d 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cae {
+  animation: cae 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes cae {
+  from {
+    opacity: 0;
+    transform: translateY(-70px);
+  }
+}
+
+.haz {
+  pointer-events: none;
+  animation: haz 2.6s 0.7s cubic-bezier(0.5, 0, 0.4, 1) both;
+}
+
+@keyframes haz {
+  0% {
+    transform: translateY(-60px);
+    opacity: 0;
+  }
+  12%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(var(--fin));
+    opacity: 0;
+  }
+}
+
+.etiqueta {
+  cursor: pointer;
+  outline: none;
+  fill: var(--text);
+  transition: opacity 0.35s;
+}
+
+.etiqueta .guia {
+  fill: var(--bg-panel);
+  stroke: var(--border);
+  transition: stroke 0.3s;
+}
+
+.etiqueta.activa .guia,
+.etiqueta.senalada .guia {
+  stroke: var(--accent);
+}
+
+.etiqueta .zona {
+  fill: transparent;
+}
+
+.etiqueta:focus-visible .zona {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.etiqueta .puntos {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.etiqueta .nombre {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .nota {
+    font-size: 150px;
+  }
+
+  .etiqueta .puntos {
+    font-size: 36px;
+  }
+
+  .etiqueta .nombre {
+    font-size: 23px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placa,
+  .placa path,
+  .cuerpo,
+  .etiqueta,
+  .cae {
+    animation: none;
+    transition: none;
+  }
+
+  .haz {
+    display: none;
+  }
+}

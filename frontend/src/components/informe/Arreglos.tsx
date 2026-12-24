@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import type { Arreglo } from "@/lib/api";
-import { SEVERIDAD } from "@/lib/calificacion";
+import { COLOR_PROBLEMA, SEVERIDAD } from "@/lib/calificacion";
 import { dimensionLabel } from "@/lib/dimensiones";
-import { esGrave } from "@/lib/simulacion";
 
 // Un proyecto con cientos de archivos afectados no debe convertir el detalle
 // en una página entera.
@@ -12,97 +11,112 @@ const MAX_LUGARES = 6;
 
 const unDecimal = new Intl.NumberFormat("es", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-const GRUPOS: { titulo: string; color: string; incluye: (a: Arreglo) => boolean }[] = [
-  { titulo: "Graves, para empezar", color: SEVERIDAD.high.color, incluye: esGrave },
-  { titulo: "Medios", color: SEVERIDAD.medium.color, incluye: (a) => a.severity === "medium" },
-  {
-    titulo: "Leves, cuando puedas",
-    color: SEVERIDAD.low.color,
-    incluye: (a) => a.severity === "low" || a.severity === "info",
-  },
-];
-
 /** Por debajo de esto el redondeo enseñaría "+0,0". */
 function suma(puntos: number): boolean {
   return puntos > 0.05;
 }
 
-function Puntos({ puntos }: { puntos: number }) {
-  if (!suma(puntos)) return <span className="shrink-0 text-[13.5px] text-muted">no suma</span>;
+function Interruptor({ activo, nombre, onCambiar }: { activo: boolean; nombre: string; onCambiar: () => void }) {
   return (
-    <span className="min-w-[42px] shrink-0 text-right font-semibold tabular-nums text-[#7fd99a]">
-      +{unDecimal.format(puntos)}
-      <span className="sr-only"> puntos</span>
-    </span>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={activo}
+      aria-label={`Simular arreglo: ${nombre}`}
+      onClick={onCambiar}
+      className={`relative h-7 w-12 shrink-0 cursor-pointer rounded-full transition-colors after:absolute after:left-[3px] after:top-[3px] after:h-[22px] after:w-[22px] after:rounded-full after:transition-transform before:absolute before:-inset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none motion-reduce:after:transition-none ${
+        activo ? "bg-accent after:translate-x-5 after:bg-onAccent" : "bg-surface2 after:bg-text"
+      }`}
+    />
   );
 }
 
-/**
- * Los arreglos, agrupados por gravedad. Con `desplegable`, el elegido enseña su
- * detalle (`detalle`) bajo la fila; sin él, el detalle va en un panel aparte.
- */
+/** Los arreglos, lo más grave primero. Cada uno se abre bajo su fila. */
 export function ListaDeArreglos({
   arreglos,
   puntos,
-  elegido,
-  onElegir,
-  desplegable,
-  detalle,
+  resueltos,
+  abierto,
+  onAbrir,
+  onResolver,
 }: {
   arreglos: Arreglo[];
-  // Nulo si no se pueden calcular.
+  // Nulo si no se pueden calcular: entonces tampoco se simula.
   puntos: Map<string, number> | null;
-  elegido: string | null;
-  onElegir: (id: string) => void;
-  desplegable: boolean;
-  detalle?: ReactNode;
+  resueltos: ReadonlySet<string>;
+  abierto: string | null;
+  onAbrir: (id: string) => void;
+  onResolver: (id: string) => void;
 }) {
-  return (
-    <>
-      {GRUPOS.map((g) => {
-        const suyos = arreglos.filter(g.incluye);
-        if (suyos.length === 0) return null;
-        return (
-          <div key={g.titulo}>
-            <h3 className="mb-2 text-[14.5px] font-semibold" style={{ color: g.color }}>
-              {g.titulo}
-            </h3>
-            <ul className="flex flex-col gap-[6px]">
-              {suyos.map((a) => {
-                const activo = a.id === elegido;
-                return (
-                  <li
-                    key={a.id}
-                    id={`arreglo-${a.id}`}
-                    className={`scroll-my-4 rounded-[10px] ${
-                      activo ? "bg-accentDim/50 shadow-[inset_0_0_0_1.5px_var(--accent)]" : "bg-surface"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onElegir(a.id)}
-                      {...(desplegable ? { "aria-expanded": activo } : { "aria-current": activo })}
-                      className={`flex min-h-[54px] w-full cursor-pointer items-center gap-[14px] rounded-[10px] px-4 py-2 text-left text-[15.5px] leading-[1.35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                        activo ? "" : "hover:bg-surface2"
-                      }`}
-                    >
-                      <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
-                        <span className="font-medium [overflow-wrap:anywhere]">{a.title}</span>
-                        <span className="text-[14px] text-text/70">{dimensionLabel(a.dimension)}</span>
-                      </span>
-                      {puntos && <Puntos puntos={puntos.get(a.id) ?? 0} />}
-                    </button>
-                    {activo && desplegable && (
-                      <div className="flex flex-col gap-4 px-4 pb-[18px] pt-1">{detalle}</div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+  return arreglos.map((a) => {
+    const hecho = resueltos.has(a.id);
+    const suyos = puntos?.get(a.id) ?? 0;
+    const desplegado = a.id === abierto;
+    return (
+      <li key={a.id} className="border-b border-border">
+        <div className="flex items-center gap-[14px] sm:gap-[22px]">
+          <button
+            type="button"
+            aria-expanded={desplegado}
+            onClick={() => onAbrir(a.id)}
+            className={`flex min-h-[78px] min-w-0 flex-1 cursor-pointer items-center gap-4 rounded-[4px] py-3 pl-1 text-left hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
+              hecho ? "text-muted" : ""
+            }`}
+          >
+            <Marca color={hecho ? "var(--accent)" : COLOR_PROBLEMA[a.severity]} />
+            <span className="min-w-0">
+              <span className="block text-[17.5px] font-medium leading-[1.3] [overflow-wrap:anywhere]">{a.title}</span>
+              <span className="mt-[3px] block text-[14px] leading-[1.4] text-muted">
+                Gravedad {SEVERIDAD[a.severity].gravedad.toLowerCase()} en{" "}
+                {dimensionLabel(a.dimension).toLowerCase()}
+              </span>
+            </span>
+          </button>
+          {puntos &&
+            (suma(suyos) ? (
+              <>
+                <span
+                  className={`text-[20px] font-medium tracking-[-0.02em] tabular-nums ${hecho ? "text-accent" : ""}`}
+                >
+                  +{unDecimal.format(suyos)}
+                  <span className="sr-only"> puntos</span>
+                </span>
+                <Interruptor activo={hecho} nombre={a.title} onCambiar={() => onResolver(a.id)} />
+              </>
+            ) : (
+              <span className="shrink-0 text-[14px] text-muted">No suma</span>
+            ))}
+        </div>
+        {desplegado && (
+          <div className="grid gap-x-9 gap-y-4 pb-7 pl-[30px] pt-[2px] md:grid-cols-2">
+            <DetalleDeArreglo arreglo={a} />
           </div>
-        );
-      })}
-    </>
+        )}
+      </li>
+    );
+  });
+}
+
+function Marca({ color }: { color: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="h-[9px] w-[9px] shrink-0 rounded-full"
+      style={{ background: color, boxShadow: `0 0 0 4px color-mix(in oklch, ${color} 18%, transparent)` }}
+    />
+  );
+}
+
+/** Algo que no se pudo mirar: una fila más, con el punto hueco. */
+export function SinMirar({ titulo, texto }: { titulo: string; texto: string }) {
+  return (
+    <li className="flex min-h-[78px] items-center gap-4 border-b border-border py-3 pl-1">
+      <span aria-hidden="true" className="h-[9px] w-[9px] shrink-0 rounded-full border-[1.5px] border-muted" />
+      <span className="min-w-0">
+        <span className="block text-[17.5px] font-medium leading-[1.3]">{titulo}</span>
+        <span className="mt-[3px] block max-w-[70ch] text-[14px] leading-[1.45] text-muted">{texto}</span>
+      </span>
+    </li>
   );
 }
 
@@ -128,7 +142,7 @@ function Codigo({ codigo }: { codigo: string }) {
   const [copiado, setCopiado] = useState(false);
   return (
     <div className="mt-2 flex flex-col gap-[10px]">
-      <code className="block whitespace-pre-wrap rounded-[10px] bg-panel p-4 font-mono text-[14px] leading-[1.6] text-[#c9e9eb] [overflow-wrap:anywhere]">
+      <code className="block whitespace-pre-wrap rounded-[10px] bg-surface p-4 font-mono text-[14px] leading-[1.6] text-[#c9e9eb] [overflow-wrap:anywhere]">
         {codigo}
       </code>
       <button
@@ -151,48 +165,13 @@ function Codigo({ codigo }: { codigo: string }) {
   );
 }
 
-/** Qué pasa, por qué importa y cómo se arregla. */
-export function DetalleDeArreglo({
-  arreglo,
-  puntos,
-  conTitulo,
-}: {
-  arreglo: Arreglo;
-  // Nulo si no se pueden calcular.
-  puntos: number | null;
-  // Desplegado en la lista, el título y los puntos ya los lleva la fila.
-  conTitulo: boolean;
-}) {
-  const severidad = SEVERIDAD[arreglo.severity];
+/** Por qué importa y cómo se arregla. */
+function DetalleDeArreglo({ arreglo }: { arreglo: Arreglo }) {
   return (
     <>
-      {conTitulo && (
-        <>
-          <h2 className="text-[24px] font-semibold leading-[1.25] tracking-[-0.01em] [overflow-wrap:anywhere]">
-            {arreglo.title}
-          </h2>
-          <dl className="flex gap-[10px]">
-            <div className="flex-1 rounded-[10px] bg-surface2 px-[14px] py-3">
-              <dt className="text-[13px] text-text/75">Gravedad</dt>
-              <dd className="text-[17px] font-semibold" style={{ color: severidad.color }}>
-                {severidad.gravedad}
-              </dd>
-            </div>
-            {puntos !== null && (
-              <div className="flex-1 rounded-[10px] bg-surface2 px-[14px] py-3">
-                <dt className="text-[13px] text-text/75">Al arreglarlo</dt>
-                <dd className={`text-[17px] font-semibold ${suma(puntos) ? "text-[#7fd99a]" : ""}`}>
-                  {suma(puntos) ? `+${unDecimal.format(puntos)} puntos` : "No suma"}
-                </dd>
-              </div>
-            )}
-          </dl>
-        </>
-      )}
-
       <div>
         <h3 className="text-[15px] font-semibold">Por qué importa</h3>
-        <p className="mt-1 text-[15.5px] leading-[1.6] text-text/85 [overflow-wrap:anywhere]">
+        <p className="mt-1 text-[15.5px] leading-[1.55] text-text/85 [overflow-wrap:anywhere]">
           {arreglo.description}
         </p>
       </div>
@@ -201,7 +180,7 @@ export function DetalleDeArreglo({
         <div>
           <h3 className="text-[15px] font-semibold">Cómo se arregla</h3>
           {arreglo.recommendation && (
-            <p className="mt-1 text-[15.5px] leading-[1.6] text-text/85 [overflow-wrap:anywhere]">
+            <p className="mt-1 text-[15.5px] leading-[1.55] text-text/85 [overflow-wrap:anywhere]">
               {arreglo.recommendation}
             </p>
           )}

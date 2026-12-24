@@ -30,6 +30,20 @@ export const DIMENSION_LABELS: Record<string, string> = {
   project_activity: "Actividad del proyecto",
 };
 
+// Para el dibujo del informe, donde el nombre completo no cabe.
+const CORTOS: Record<string, string> = {
+  functional_suitability: "Adecuación",
+  performance: "Desempeño",
+  usability: "Interacción",
+  accessibility: "Accesibilidad",
+};
+
+/** Nombre corto y sin origen: en el combinado ya lo dice el selector. */
+export function nombreCorto(name: string): string {
+  const { base } = splitDimensionName(name);
+  return CORTOS[base] ?? DIMENSION_LABELS[base] ?? base;
+}
+
 // Se calculan y se enseñan aparte, pero no son ISO/IEC 25010 ni entran en la
 // nota. Espejo de HEALTH_INDICATORS en scoring_service.
 export const INDICADORES_DE_SALUD = ["project_activity"];

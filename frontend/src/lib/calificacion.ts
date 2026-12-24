@@ -6,7 +6,7 @@
  * veredicto: por debajo de 40 es "No apto" y a partir de 60 puede ser "Apto".
  */
 
-import type { AnalysisFinding, Veredicto } from "@/lib/api";
+import type { AnalysisFinding } from "@/lib/api";
 
 export const NIVELES = [
   { desde: 0, hasta: 40, nombre: "Crítico", color: "#f58c78" },
@@ -24,11 +24,13 @@ export function colorDeNota(nota: number | null): string {
   return nota === null ? "var(--text-muted)" : nivelDe(nota).color;
 }
 
-export const COLOR_VEREDICTO: Record<Veredicto["nivel"], string> = {
-  apto: "#7fd99a",
-  apto_condicionado: "#f1c860",
-  no_apto: "#f58c78",
-  no_evaluable: "#a9b8d3",
+/** Los colores de los problemas en el informe: pines y puntos de la lista. */
+export const COLOR_PROBLEMA: Record<AnalysisFinding["severity"], string> = {
+  critical: "oklch(0.69 0.2 25)",
+  high: "oklch(0.69 0.2 25)",
+  medium: "oklch(0.82 0.15 78)",
+  low: "oklch(0.72 0.06 250)",
+  info: "oklch(0.72 0.06 250)",
 };
 
 export const SEVERIDAD: Record<AnalysisFinding["severity"], { gravedad: string; color: string }> = {
