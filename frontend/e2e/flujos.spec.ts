@@ -58,37 +58,46 @@ test.describe("Flujo de URL, de principio a fin", () => {
     // El análisis es real: se descarga la página y se puntúan cinco
     // dimensiones, así que puede tardar.
     await expect(page).toHaveURL(/\/analyses\/[0-9a-f-]+$/, { timeout: 30_000 });
-    await expect(page.getByRole("heading", { name: "Qué arreglar" })).toBeVisible({
-      timeout: 150_000,
-    });
+    await expect(page.getByText(/^Nota: \d+ de 100$/)).toBeAttached({ timeout: 150_000 });
 
     // -- El resultado tiene contenido real ---------------------------------
     await expect(page.getByRole("heading", { name: "example.com" })).toBeVisible();
-    await expect(page.getByText("de 100", { exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "De dónde sale la nota" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Miramos \d+ de los \d+ aspectos/ })).toBeVisible();
     await expect(page.getByText(/La confianza de la medición es del/)).toBeVisible();
     // Un informe de web se sigue viendo, pero no se puede pedir otro.
     await expect(page.getByRole("button", { name: "Volver a analizar" })).toHaveCount(0);
 
-    // -- Al elegir un arreglo, su detalle sale al lado ---------------------
-    const detalle = page.getByRole("complementary", { name: "Detalle" });
-    const segundo = page.locator("li button[aria-current]").nth(1);
-    await segundo.click();
-    await expect(segundo).toHaveAttribute("aria-current", "true");
-    await expect(detalle.getByText(/^2 de \d+/)).toBeVisible();
+    // -- Al tocar un pin sale su problema, y Escape lo cierra --------------
+    const panel = page.locator("section[aria-labelledby=asunto]");
+    await page.locator("[data-pin]").first().click();
+    await expect(panel.getByText("Cómo se arregla.")).toBeVisible();
+    await expect(page.locator("#asunto")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
 
-    // -- Cada característica filtra la lista -------------------------------
-    await page.getByRole("button", { name: /^Seguridad/ }).click();
-    await expect(page.getByRole("heading", { name: "Seguridad", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: /^Todo el informe/ }).click();
+    // -- Quitar un pin simula la nota, y se puede deshacer -----------------
+    await page.getByRole("button", { name: /^(Empezar por lo más grave|Ver qué arreglar)$/ }).click();
+    await panel.getByRole("button", { name: /^Quitar este pin: / }).click();
+    await expect(page.getByText(/^Nota simulada: \d+ de 100/)).toBeAttached();
+    await panel.getByRole("button", { name: "Volver a la nota" }).click();
+    await page.getByRole("button", { name: "Volver a hoy" }).click();
+    await expect(page.getByText(/^Nota simulada: /)).toHaveCount(0);
 
-    // -- En el móvil, el detalle se abre y se cierra bajo su fila ----------
+    // -- Las placas y la norma, también con el teclado ---------------------
+    const seguridad = page.getByRole("button", { name: /^Seguridad: / });
+    await seguridad.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await expect(seguridad).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await expect(seguridad).toBeFocused();
+    await page.getByRole("button", { name: /^Confidencialidad: / }).press("Enter");
+    await expect(page.getByRole("heading", { name: "Confidencialidad" })).toBeVisible();
+
+    // -- En el móvil nada se sale por los lados ----------------------------
     const escritorio = page.viewportSize()!;
     await page.setViewportSize({ width: 390, height: 844 });
-    const primero = page.locator("li button[aria-expanded]").first();
-    await expect(primero).toHaveAttribute("aria-expanded", "true");
-    await primero.click();
-    await expect(primero).toHaveAttribute("aria-expanded", "false");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.setViewportSize(escritorio);
 
     // -- Compartir ---------------------------------------------------------
@@ -109,7 +118,7 @@ test.describe("Flujo de URL, de principio a fin", () => {
     await expect(paginaAnonima.getByText("Informe compartido")).toBeVisible({
       timeout: 30_000,
     });
-    await expect(paginaAnonima.getByText("de 100", { exact: true })).toBeVisible();
+    await expect(paginaAnonima.getByText(/^Nota: \d+ de 100$/)).toBeAttached();
     await expect(paginaAnonima.getByRole("button", { name: "Compartir", exact: true })).toHaveCount(0);
     await anonimo.close();
   });

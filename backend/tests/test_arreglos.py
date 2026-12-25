@@ -1,6 +1,7 @@
 """Los puntos que se prometen por arreglar algo tienen que ser los que se ganan."""
 
 import ast
+import re
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,7 +29,7 @@ from app.services.scoring_service import (
     score_url_dimension,
 )
 from app.utils.safe_http import FetchResult
-from app.utils.texto import sin_tildes
+from app.utils.texto import concordar, sin_tildes
 
 ANALIZADORES = Path(__file__).parent.parent / "app" / "analyzers"
 DE_URL = (SecurityHeadersAnalyzer, PerformanceAnalyzer, AccessibilityAnalyzer, UsabilityAnalyzer, CompatibilityAnalyzer)
@@ -347,3 +348,14 @@ def test_en_el_combinado_cada_arreglo_es_de_su_lado():
 def test_un_titulo_guardado_sin_tildes_sigue_teniendo_su_regla(titulo):
     # Los analisis anteriores a las tildes guardan los titulos sin ellas.
     assert regla_para(sin_tildes(titulo), url=False) is not None
+
+
+@pytest.mark.parametrize("titulo", _titulos("repository") + _titulos("url"))
+def test_con_uno_solo_el_titulo_va_en_singular(titulo):
+    assert not re.search(r"(?<!\d)1 \w+s\b", concordar(re.sub(r"\b3\b", "1", titulo)))
+
+
+def test_concordar_no_toca_los_numeros_que_acaban_en_uno():
+    assert concordar("Se ejecuta código dinámico en 1 archivos") == "Se ejecuta código dinámico en 1 archivo"
+    assert concordar("Hay 21 funciones sin implementar") == "Hay 21 funciones sin implementar"
+    assert concordar("1 imágenes se cargan de inmediato") == "1 imagen se carga de inmediato"

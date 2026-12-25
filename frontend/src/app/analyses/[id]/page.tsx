@@ -193,7 +193,7 @@ export default function AnalysisPage({ params }: { params: Promise<{ id: string 
   const repositorio = analysis?.repository_id;
 
   return (
-    <main className="flex min-h-screen w-full flex-col bg-bg text-text">
+    <main className="flex min-h-screen w-full flex-col bg-panel text-text">
       <Cabecera />
 
       {!error && analysis?.status === "completed" ? (

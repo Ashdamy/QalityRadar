@@ -160,7 +160,9 @@ def read_head_commit(repo_dir: Path) -> tuple[str, str]:
     completed = subprocess.run(
         ["git", "-C", str(repo_dir), "log", "-1", "--format=%H%n%s"],
         capture_output=True,
-        text=True,
+        # Git escribe en UTF-8; Windows leeria las tildes con su propia tabla.
+        encoding="utf-8",
+        errors="replace",
         timeout=30,
         shell=False,
         check=False,

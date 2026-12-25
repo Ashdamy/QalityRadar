@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from app.analyzers.repository.code_patterns import GRUPOS
 from app.services.scoring_service import score_dimension, score_url_dimension
 from app.services.medicion_navegador_service import PREFIJO_HALLAZGO as PREFIJO_AXE
-from app.utils.texto import sin_tildes
+from app.utils.texto import concordar, sin_tildes
 
 SEVERIDADES = ("critical", "high", "medium", "low", "info")
 
@@ -382,7 +382,7 @@ def _arreglo(clave: str, grupo: dict, lado: _Lado, grupos: dict, simulable: bool
     return {
         "id": clave,
         "severity": principal.severity,
-        "title": regla.agrupado if varios and regla and regla.agrupado else principal.title,
+        "title": regla.agrupado if varios and regla and regla.agrupado else concordar(principal.title),
         "description": principal.description,
         "recommendation": principal.recommendation,
         "code": regla.codigo if regla else None,
@@ -391,6 +391,6 @@ def _arreglo(clave: str, grupo: dict, lado: _Lado, grupos: dict, simulable: bool
         "gains": lado.ganancias(regla, sobre) if simulable and regla else {},
         "requires": requiere,
         # Cada caso concreto, cuando el arreglo reune varios.
-        "items": [h.title for h in hallazgos] if varios else [],
+        "items": [concordar(h.title) for h in hallazgos] if varios else [],
         "places": list(dict.fromkeys(h.file_path for h in hallazgos if h.file_path)),
     }

@@ -23,6 +23,7 @@ from app.services.veredicto import (
     calcular_veredicto,
     veredicto_sin_nota,
 )
+from app.utils.texto import concordar
 from reportlab.graphics.shapes import Circle, Drawing, Line, PolyLine
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
@@ -443,7 +444,7 @@ def build_analysis_report(
             bloque = [
                 Paragraph(
                     f'<font color="#{color.hexval()[2:]}"><b>[{etiqueta}]</b></font> '
-                    f"<b>{_escape(finding.title)}</b>",
+                    f"<b>{_escape(concordar(finding.title))}</b>",
                     estilo_cuerpo,
                 ),
                 Spacer(1, 2),

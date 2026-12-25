@@ -22,7 +22,15 @@ jobs:
       - run: pip install pip-audit
       # requirements.txt trae las transitivas fijadas, asi que esto audita
       # exactamente lo que instala el despliegue y no una resolucion parecida.
-      - run: pip-audit --requirement backend/requirements.txt --strict
+      #
+      # CVE-2026-137940 (Pillow <= 13.0.0, gravedad media, sin version corregida
+      # al 25-12-2026): dividir con ImageMath una imagen manipulada tumba el
+      # proceso. No nos alcanza: Pillow llega por reportlab, y ni reportlab ni
+      # la app usan ImageMath. Quitar la excepcion al subir a la version que lo
+      # corrija; cualquier otro aviso sigue fallando.
+      - run: >-
+          pip-audit --requirement backend/requirements.txt --strict
+          --ignore-vuln CVE-2026-137940
 
   frontend:
     name: npm audit

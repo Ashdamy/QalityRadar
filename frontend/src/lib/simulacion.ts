@@ -75,6 +75,18 @@ const ETIQUETAS: Record<Veredicto["nivel"], string> = {
   no_evaluable: "No evaluable",
 };
 
+/** La nota de cada característica con esos arreglos hechos. */
+export function notasCon(analysis: Analysis, resueltos: ReadonlySet<string>): Map<string, number> {
+  const notas = new Map(analysis.dimensions.map((d) => [d.name, d.score]));
+  for (const a of analysis.fixes ?? []) {
+    if (!resueltos.has(a.id) || (a.requires && !resueltos.has(a.requires))) continue;
+    for (const [nombre, puntos] of Object.entries(a.gains)) {
+      notas.set(nombre, Math.min(100, (notas.get(nombre) ?? 0) + puntos));
+    }
+  }
+  return notas;
+}
+
 export function simular(analysis: Analysis, resueltos: ReadonlySet<string>): Simulacion {
   const arreglos = analysis.fixes ?? [];
   const hechos = arreglos.filter((a) => resueltos.has(a.id));
@@ -87,14 +99,7 @@ export function simular(analysis: Analysis, resueltos: ReadonlySet<string>): Sim
     return { nota: null, nivel, etiqueta: ETIQUETAS[nivel] };
   }
 
-  const notas = new Map(analysis.dimensions.map((d) => [d.name, d.score]));
-  for (const a of hechos) {
-    if (a.requires && !resueltos.has(a.requires)) continue;
-    for (const [nombre, puntos] of Object.entries(a.gains)) {
-      notas.set(nombre, Math.min(100, (notas.get(nombre) ?? 0) + puntos));
-    }
-  }
-
+  const notas = notasCon(analysis, resueltos);
   let nota: number = original;
   if (hechos.length > 0) {
     // Cada lado del combinado se limita primero por sus propios problemas.

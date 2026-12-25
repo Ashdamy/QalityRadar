@@ -62,15 +62,13 @@ test.describe("con GitHub conectado", () => {
 
     // 2. El informe
     await page.getByRole("button", { name: "Analizar seleccionado" }).click();
-    await expect(page.getByRole("heading", { name: "Qué arreglar" })).toBeVisible({
-      timeout: 150_000,
-    });
+    await expect(page.getByText(/^Nota: \d+ de 100$/)).toBeAttached({ timeout: 150_000 });
     await guardar(page, "04-resultado-del-analisis");
 
-    // Con una característica elegida: enseña de dónde sale su nota.
-    await page.getByRole("button", { name: /^Seguridad/ }).click();
+    // Con un problema abierto: qué pasa y cómo se arregla.
+    await page.getByRole("button", { name: /^Seguridad: / }).click();
     await guardar(page, "04b-dimensiones");
-    await page.getByRole("button", { name: /^Todo el informe/ }).click();
+    await page.keyboard.press("Escape");
 
     // 3. El enlace público
     await page.getByRole("button", { name: "Compartir", exact: true }).click();
