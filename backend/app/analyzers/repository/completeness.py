@@ -9,21 +9,119 @@ de forma estatica:
   documentacion de API, plantillas de incidencias, versionado).
 """
 
+import ast
 import re
 from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, leer_texto
+from app.analyzers.repository.rutas import es_material_ficticio
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 
-CODE_EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rb", ".rs"}
+CODE_EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rb", ".rs", ".php", ".cs", ".kt", ".swift",
+                   ".c", ".cpp"}
 MAX_FILES_TO_READ = 1500
 
 _PENDING_MARKER = re.compile(r"\b(TODO|FIXME|HACK|XXX)\b")
-# Funciones declaradas pero sin implementar.
-_STUB = re.compile(r"(raise\s+NotImplementedError|throw new Error\(['\"]not implemented)", re.IGNORECASE)
+_STUB = re.compile(
+    r"throw new (Error\(\s*['\"`]not implemented|NotImplementedException|UnsupportedOperationException\(\s*\"not impl)"
+    r"|\b(todo|unimplemented)!\(|panic\(\"not implemented",
+    re.IGNORECASE,
+)
+_CLASE = re.compile(r"\b(abstract\s+)?class\s+(\w+)(?:[^{\n]*?\bextends\s+([\w.]+))?")
+# Cadenas y comentarios, en ese orden: un `//` dentro de una URL no es un
+# comentario, y un TODO dentro de una cadena no es trabajo pendiente.
+_TROZOS = re.compile(
+    r"""(?P<cadena>\"\"\"[\s\S]*?\"\"\"|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"""
+    r"""|(?P<comentario>//[^\n]*|/\*[\s\S]*?\*/|\#[^\n]*)"""
+)
 
 API_DOC_FILES = ("openapi.json", "openapi.yaml", "openapi.yml", "swagger.json", "swagger.yaml", "api.md")
 EXAMPLE_DIRS = ("examples", "example", "samples", "demo", "demos")
+
+
+def _solo_lanza_sin_implementar(funcion: ast.AST) -> bool:
+    """El cuerpo entero es `raise NotImplementedError`, con o sin docstring."""
+    cuerpo = [i for i in funcion.body if not (isinstance(i, ast.Expr) and isinstance(i.value, ast.Constant))]
+    if len(cuerpo) != 1 or not isinstance(cuerpo[0], ast.Raise):
+        return False
+    lanza = cuerpo[0].exc.func if isinstance(cuerpo[0].exc, ast.Call) else cuerpo[0].exc
+    return getattr(lanza, "id", "") == "NotImplementedError"
+
+
+def _nombre(nodo: ast.AST) -> str:
+    if isinstance(nodo, ast.Subscript):  # Base[T]
+        nodo = nodo.value
+    return getattr(nodo, "attr", getattr(nodo, "id", ""))
+
+
+def _stubs_de_python(text: str) -> tuple[list[str | None], set[str]]:
+    """Las funciones sin implementar, cada una con su clase, y las clases de las que se hereda."""
+    try:
+        arbol = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return [], set()
+    stubs: list[str | None] = []
+    bases: set[str] = set()
+
+    def recorrer(nodo: ast.AST, clase: str | None) -> None:
+        for hijo in ast.iter_child_nodes(nodo):
+            if isinstance(hijo, ast.ClassDef):
+                bases.update(_nombre(b) for b in hijo.bases)
+                recorrer(hijo, hijo.name)
+                continue
+            if isinstance(hijo, (ast.FunctionDef, ast.AsyncFunctionDef)) and _solo_lanza_sin_implementar(hijo):
+                if not any("abstract" in _nombre(d) or _nombre(d) == "overload" for d in hijo.decorator_list):
+                    stubs.append(clase)
+            recorrer(hijo, clase)
+
+    recorrer(arbol, None)
+    return stubs, bases
+
+
+_ABRE_CLASE = re.compile(r"[^{};]*\{")
+_TROZOS_Y_LLAVES = re.compile(_TROZOS.pattern + r"|(?P<llave>[{}])")
+
+
+def _cierres(text: str) -> dict[int, int]:
+    """Donde se cierra cada llave, en una sola pasada."""
+    abiertas: list[int] = []
+    cierres: dict[int, int] = {}
+    for m in _TROZOS_Y_LLAVES.finditer(text):
+        if m["llave"] == "{":
+            abiertas.append(m.start())
+        elif m["llave"] and abiertas:
+            cierres[abiertas.pop()] = m.end()
+    return cierres
+
+
+def _ambitos(text: str, clases: list[re.Match]) -> list[tuple[re.Match, int]]:
+    """Cada clase con su final. En un lenguaje sin llaves, el del archivo."""
+    cierres = _cierres(text)
+    abre = ((c, _ABRE_CLASE.match(text, c.end())) for c in clases)
+    return [(c, cierres.get(a.end() - 1, len(text)) if a else len(text)) for c, a in abre]
+
+
+def _stubs_de_otros(text: str) -> tuple[list[str | None], set[str]]:
+    clases = list(_CLASE.finditer(text))
+    bases = {c[3].split(".")[-1] for c in clases if c[3]}
+    if _STUB.search(text) is None:
+        return [], bases
+    ambitos = _ambitos(text, clases)
+    comentarios = [m.span() for m in _TROZOS.finditer(text) if m.lastgroup == "comentario"]
+    stubs: list[str | None] = []
+    for m in _STUB.finditer(text):
+        if any(a <= m.start() < b for a, b in comentarios):
+            continue
+        dentro = next((c for c, fin in reversed(ambitos) if c.start() < m.start() < fin), None)
+        if dentro is None or not dentro[1]:  # en una clase abstracta es lo normal
+            stubs.append(dentro[2] if dentro else None)
+    return stubs, bases
+
+
+def _pendientes(text: str, es_python: bool) -> int:
+    comentarios = (m["comentario"] for m in _TROZOS.finditer(text) if m["comentario"])
+    # En Python `//` es una division.
+    return sum(len(_PENDING_MARKER.findall(c)) for c in comentarios if not (es_python and c.startswith("/")))
 
 
 class CompletenessAnalyzer:
@@ -32,7 +130,8 @@ class CompletenessAnalyzer:
     def analyze(self, repo_dir: Path) -> AnalyzerResult:
         pending_markers = 0
         files_with_pending: list[str] = []
-        stub_count = 0
+        stubs: list[str | None] = []
+        heredadas: set[str] = set()
         code_files = 0
 
         for path in archivos_del_repositorio(repo_dir):
@@ -43,17 +142,28 @@ class CompletenessAnalyzer:
             relative = path.relative_to(repo_dir)
             if any(part in IGNORED_DIRECTORIES for part in relative.parts):
                 continue
+            # Lo que falta en una prueba, un ejemplo o el manual no le falta al
+            # programa, y lo minificado es de terceros.
+            if es_material_ficticio(relative.as_posix()) or ".min." in path.name.lower():
+                continue
             try:
                 text = leer_texto(path)
             except OSError:
                 continue
             code_files += 1
 
-            found = len(_PENDING_MARKER.findall(text))
+            es_python = path.suffix.lower() == ".py"
+            found = _pendientes(text, es_python)
             if found:
                 pending_markers += found
                 files_with_pending.append(str(relative).replace("\\", "/"))
-            stub_count += len(_STUB.findall(text))
+            suyos, bases = _stubs_de_python(text) if es_python else _stubs_de_otros(text)
+            stubs += suyos
+            heredadas |= bases
+
+        # Un metodo sin implementar en una clase de la que heredan otras es un
+        # hueco a proposito: lo rellenan ellas.
+        stub_count = sum(1 for clase in stubs if clase not in heredadas)
 
         has_api_docs = any((repo_dir / name).is_file() for name in API_DOC_FILES) or any(
             (repo_dir / "docs" / name).is_file() for name in API_DOC_FILES
@@ -95,7 +205,7 @@ class CompletenessAnalyzer:
             findings.append(
                 FindingData(
                     type="documentation",
-                    severity="high",
+                    severity="medium",
                     title=f"Hay {stub_count} funciones sin implementar",
                     description=(
                         "Se encontraron funciones que lanzan un error de 'no implementado'. Quien "

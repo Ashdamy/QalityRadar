@@ -126,7 +126,7 @@ def test_a_medias_se_ensena_lo_encontrado_sin_darlo_por_completo(proyecto, monke
     assert falta["id"] == "secrets_scan" and "a medias" in falta["detail"]
 
 
-def test_no_consultar_ninguna_dependencia_es_esencial_y_consultar_algunas_no(proyecto, monkeypatch):
+def test_conocer_la_version_de_pocas_dependencias_no_da_el_apto(proyecto, monkeypatch):
     caido = sin_comprobar(_metricas(_resultados(proyecto, monkeypatch, osv="no se pudo consultar la base de vulnerabilidades")))
     (proyecto / "requirements.txt").write_text("flask==3.0.0\nhttpx\nrich\n", encoding="utf-8")
     parcial = sin_comprobar(_metricas(_resultados(proyecto, monkeypatch)))
@@ -134,7 +134,10 @@ def test_no_consultar_ninguna_dependencia_es_esencial_y_consultar_algunas_no(pro
     ninguna = sin_comprobar(_metricas(_resultados(proyecto, monkeypatch, osv="sin versiones exactas que consultar")))
     assert [(f["id"], f["essential"]) for f in caido] == [("dependencies", True)]
     assert [(f["id"], f["essential"]) for f in ninguna] == [("dependencies", True)]
-    assert [(f["id"], f["essential"]) for f in parcial] == [("dependencies", False)]
+    assert [(f["id"], f["essential"]) for f in parcial] == [("dependencies", True)]
+    assert "unas pocas" in parcial[0]["detail"]
+    (proyecto / "requirements.txt").write_text("flask==3.0.0\nhttpx==0.27.0\nrich\n", encoding="utf-8")
+    assert sin_comprobar(_metricas(_resultados(proyecto, monkeypatch))) == []
 
 
 # --- Confianza ----------------------------------------------------------------

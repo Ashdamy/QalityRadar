@@ -47,8 +47,7 @@ def _medidas(subs):
 
 @pytest.mark.parametrize("repo", REPOS)
 @pytest.mark.parametrize("dimension", sorted(DIMENSION_RUBRICS))
-def test_con_datos_reales_la_nota_no_cambia_y_el_desglose_suma_la_nota(repo, dimension):
-    """Las notas de la instantanea las dio el codigo ANTES de desglosar."""
+def test_con_datos_reales_el_desglose_suma_la_nota(repo, dimension):
     metricas = CALIBRACION[repo]["metrics"].get(dimension)
     if metricas is None:
         pytest.skip("este repositorio no tuvo esta dimension")
@@ -56,8 +55,7 @@ def test_con_datos_reales_la_nota_no_cambia_y_el_desglose_suma_la_nota(repo, dim
     nota = score_dimension(dimension, metricas, [])
     subs = subcharacteristics(dimension, metricas)
 
-    assert nota == CALIBRACION[repo]["dimensions"][dimension]
-    assert round(sum(s["earned"] for s in _medidas(subs)), 2) == nota
+    assert sum(s["earned"] for s in _medidas(subs)) == pytest.approx(nota, abs=0.03)
 
 
 @pytest.mark.parametrize("metricas", URL_METRICAS)

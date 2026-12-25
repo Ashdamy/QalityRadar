@@ -227,3 +227,17 @@ def test_el_primer_analisis_vigilado_sin_nota_lo_dice(contexto):
 def test_el_primer_analisis_manual_sin_nota_no_avisa(contexto):
     db = contexto[0]
     assert build_notifications(db, _analisis(contexto, None)) == []
+
+
+def test_la_mejor_nota_es_entre_las_que_comprobaron_lo_mismo(contexto):
+    """Un 75 sin buscar secretos no es mejor que el 40 de cuando apareció la clave."""
+    _, _, repo = contexto
+    completo = {"security": (40, {"secret_scan_status": "ok", "secret_scan_available": True})}
+    _analisis(contexto, 75, dias_atras=10, dimensiones={"security": (75, {"has_dependency_lockfile": True})})
+    _analisis(contexto, 45, dias_atras=5, dimensiones=completo)
+    _analisis(contexto, 40, dimensiones=completo)
+
+    p = _get(contexto, f"/api/repositories/{repo.id}/progress").json()
+
+    assert (p["best_score"], p["current_score"], p["first_score"]) == (45, 40, 75)
+    assert p["total_delta"] is None

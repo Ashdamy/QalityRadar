@@ -379,7 +379,7 @@ rules:
 
   - id: py-open-redirect
     languages: [python]
-    severity: WARNING
+    severity: ERROR
     message: Se redirige al usuario a una dirección que viene de la petición. Un atacante podría usar tu sitio para llevar a las víctimas a páginas falsas; acepta solo direcciones locales o de una lista permitida.
     mode: taint
     options:
@@ -431,7 +431,8 @@ rules:
               - pattern: django.http.HttpResponseRedirect($U, ...)
           - focus-metavariable: $U
     metadata:
-      certeza: alta
+      # Comprobar el destino a mano es lo habitual y no se reconoce: es una sospecha.
+      certeza: media
       grupo: redireccion-abierta
       cwe: CWE-601
 

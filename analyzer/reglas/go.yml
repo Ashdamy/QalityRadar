@@ -94,7 +94,7 @@ rules:
 
   - id: go-open-redirect
     languages: [go]
-    severity: WARNING
+    severity: ERROR
     message: La redirección usa una dirección que viene de la petición. Una persona atacante podría enviar a los usuarios a un sitio malicioso haciéndose pasar por el suyo.
     mode: taint
     options:
@@ -138,7 +138,8 @@ rules:
               - pattern: '($G : *gin.Context).Redirect($COD, $URL)'
           - focus-metavariable: $URL
     metadata:
-      certeza: alta
+      # Comprobar el destino a mano es lo habitual y no se reconoce: es una sospecha.
+      certeza: media
       grupo: redireccion-abierta
       cwe: CWE-601
 

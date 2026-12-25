@@ -18,6 +18,7 @@ from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
 from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio
+from app.analyzers.repository.tipo_de_proyecto import es_libreria, se_espera_lockfile
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 
 CODE_EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".go", ".rb", ".php"}
@@ -152,6 +153,40 @@ def _es_fijo(node: ast.AST) -> bool:
 COMMITTED_SECRET_FILES = (".env", ".env.local", ".env.production", "credentials.json", "id_rsa")
 
 
+_VALOR_SECRETO = re.compile(
+    r"^\s*(?:export\s+)?\w*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE|ACCESS_KEY|DSN)\w*\s*=[ \t]*(.*)$",
+    re.IGNORECASE | re.MULTILINE,
+)
+# El valor entero tiene que ser de relleno: que contenga `change` no basta.
+_VALOR_DE_RELLENO = re.compile(
+    r"|change[-_ ]?(?:me|this|it)\w*|(?:your|tu)[-_ ]?[a-z_\- ]*|<.*>|\$\{.*|x+|\*+|\.+"
+    r"|(?:my|super|dev|test|local)?[-_]?(?:secret|password|passwd|token|key)(?:[-_]?(?:key|here))?"
+    r"|postgres|root|admin|user|test|testing|dummy|example|ejemplo|placeholder|none|null|true|false|\d{1,4}",
+    re.IGNORECASE,
+)
+# `postgres://usuario:clave@servidor`: la clave va dentro de la direccion.
+_CLAVE_EN_URL = re.compile(r"^[^#\n]*=.*?://[^:/\s@]*:([^@\s]+)@", re.MULTILINE)
+
+
+def _valor(texto: str) -> str:
+    """Lo que hay tras el `=`, sin comillas ni comentario."""
+    texto = texto.strip()
+    entre_comillas = re.match(r"""(["'])(.*?)\1""", texto)
+    return entre_comillas[2].strip() if entre_comillas else re.split(r"(?:^|\s)#", texto)[0].strip()
+
+
+def _con_valores_reales(repo_dir: Path, nombres: list[str]) -> bool:
+    """False solo si son `.env` y ninguna clave tiene un valor que parezca real."""
+    for nombre in nombres:
+        if not nombre.startswith(".env") or not es_archivo_del_repositorio(repo_dir / nombre, repo_dir):
+            return True
+        texto = leer_texto(repo_dir / nombre)
+        valores = [_valor(v) for v in _VALOR_SECRETO.findall(texto)] + _CLAVE_EN_URL.findall(texto)
+        if any(not _VALOR_DE_RELLENO.fullmatch(v) for v in valores):
+            return True
+    return False
+
+
 class SecurityBasicsAnalyzer:
     name = "security_basics"
 
@@ -193,6 +228,7 @@ class SecurityBasicsAnalyzer:
         committed_secret_files = [
             name for name in COMMITTED_SECRET_FILES if (repo_dir / name).is_file()
         ]
+        libreria = es_libreria(repo_dir)
         gitignore = repo_dir / ".gitignore"
         gitignore_text = (
             leer_texto(gitignore)
@@ -203,6 +239,8 @@ class SecurityBasicsAnalyzer:
 
         metrics = {
             "code_files_scanned": code_files,
+            "is_library": libreria,
+            "lockfile_expected": se_espera_lockfile(repo_dir),
             "hardcoded_secret_file_count": len(hardcoded),
             "committed_secret_files": committed_secret_files,
             "gitignore_covers_env": gitignore_covers_env,
@@ -215,7 +253,9 @@ class SecurityBasicsAnalyzer:
             findings.append(
                 FindingData(
                     type="security",
-                    severity="critical",
+                    # Una plantilla con `changethis` no filtra nada, pero invita a
+                    # que el siguiente la rellene y la suba.
+                    severity="critical" if _con_valores_reales(repo_dir, committed_secret_files) else "medium",
                     title=f"Hay archivos de credenciales versionados: {', '.join(committed_secret_files)}",
                     description=(
                         "Estos archivos suelen contener claves y contraseñas reales. Al estar en el "
@@ -244,7 +284,7 @@ class SecurityBasicsAnalyzer:
                     recommendation="Muévelas a variables de entorno y rota las que estuvieran expuestas.",
                 )
             )
-        if not gitignore_covers_env:
+        if not gitignore_covers_env and not libreria:
             findings.append(
                 FindingData(
                     type="security",

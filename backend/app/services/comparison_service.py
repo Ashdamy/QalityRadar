@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 # Una sola tabla de nombres para todo el producto; history.py la reexporta.
-from app.services.comprobaciones import pendientes_que_mueven_la_nota, lo_encontro
+from app.services.comprobaciones import lo_encontro, pendientes_que_mueven_la_nota, solo_de_uno
 from app.services.iso25010 import DIMENSION_LABELS
 from app.utils.texto import sin_tildes
 
@@ -131,10 +131,11 @@ def compare_analyses(db: Session, previous: Analysis, current: Analysis) -> Comp
 
     resueltos, nuevos = _diff_findings(db, previous.id, current.id)
     # Lo que hoy no se busco no esta resuelto, aunque ya no salga.
-    sin_mirar = pendientes_de(db, current)
+    de_antes, de_ahora = pendientes_de(db, previous), pendientes_de(db, current)
+    sin_mirar = solo_de_uno(de_ahora, de_antes)
     resueltos = [f for f in resueltos if not any(lo_encontro(c, f) for c in sin_mirar)]
     # Y lo que antes no se buscaba no es nuevo: puede llevar ahi desde siempre.
-    sin_mirar_antes = pendientes_de(db, previous)
+    sin_mirar_antes = solo_de_uno(de_antes, de_ahora)
     nuevos = [f for f in nuevos if not any(lo_encontro(c, f) for c in sin_mirar_antes)]
 
     # La columna no admite nulos: sin nota se guarda 0, y quien lo muestre debe

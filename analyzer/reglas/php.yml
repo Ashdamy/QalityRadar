@@ -153,7 +153,7 @@ rules:
 
   - id: php-xss-echo
     languages: [php]
-    severity: WARNING
+    severity: ERROR
     message: Se muestra en la página un dato de la petición sin limpiarlo. Una persona atacante podría insertar código que se ejecute en el navegador de otras personas.
     mode: taint
     options:
@@ -218,7 +218,7 @@ rules:
 
   - id: php-open-redirect
     languages: [php]
-    severity: WARNING
+    severity: ERROR
     message: La redirección usa una dirección que viene de la petición. Una persona atacante podría enviar a los usuarios a un sitio malicioso haciéndose pasar por el suyo.
     mode: taint
     options:
@@ -252,7 +252,8 @@ rules:
       - pattern: (int) $X
       - pattern: basename(...)
     metadata:
-      certeza: alta
+      # Comprobar el destino a mano es lo habitual y no se reconoce: es una sospecha.
+      certeza: media
       grupo: redireccion-abierta
       cwe: CWE-601
 

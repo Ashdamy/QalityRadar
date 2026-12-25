@@ -47,17 +47,19 @@ def es_archivo_de_prueba(ruta: str) -> bool:
     """Codigo o datos que existen para probar, no para ejecutarse en produccion."""
     directorios, nombre = _partes(ruta)
     return (
-        any(d in DIRECTORIOS_DE_PRUEBA for d in directorios)
+        # `Tienda.Tests/` es la carpeta de pruebas en C#.
+        any(d in DIRECTORIOS_DE_PRUEBA or d.endswith((".tests", ".test")) for d in directorios)
         or _NOMBRE_DE_PRUEBA.search(nombre) is not None
         or _CLASE_DE_PRUEBA.search(nombre) is not None
     )
 
 
-def es_material_ficticio(ruta: str | None) -> bool:
+def es_material_ficticio(ruta: str | None, salvo: frozenset[str] = frozenset()) -> bool:
     """Rutas donde una credencial es casi siempre ficticia: pruebas, ejemplos o manual.
 
     Se comparan directorios enteros y no trozos de texto: `latest/config.py`
-    contiene "test/" y no es una prueba.
+    contiene "test/" y no es una prueba. `salvo` son carpetas que quien llama
+    no quiere dar por ficticias.
     """
     if not ruta:
         return False
@@ -65,8 +67,12 @@ def es_material_ficticio(ruta: str | None) -> bool:
         return True
     directorios, nombre = _partes(ruta)
     nombre = nombre.lower()
+    if "src" in directorios:
+        # Dentro del codigo, `samples` o `site` son paquetes del programa:
+        # src/main/java/org/springframework/samples/petclinic.
+        directorios = directorios[: directorios.index("src")]
     return (
-        any(d in DIRECTORIOS_DE_EJEMPLO | DIRECTORIOS_DE_DOCUMENTACION for d in directorios)
+        any(d in (DIRECTORIOS_DE_EJEMPLO | DIRECTORIOS_DE_DOCUMENTACION) - salvo for d in directorios)
         or nombre.startswith(NOMBRES_DE_DOCUMENTACION)
         or nombre.endswith(EXTENSIONES_DE_DOCUMENTACION)
     )

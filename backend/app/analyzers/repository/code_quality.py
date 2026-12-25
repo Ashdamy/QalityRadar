@@ -13,11 +13,14 @@ from collections import Counter
 from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, leer_texto
+from app.analyzers.repository.rutas import es_material_ficticio
 from app.analyzers.repository.structure import EXTENSION_TO_LANGUAGE, IGNORED_DIRECTORIES
 
 PYTHON_EXTENSIONS = {".py"}
 JS_EXTENSIONS = {".js", ".jsx", ".ts", ".tsx"}
 LENGUAJES_ANALIZABLES = {"Python", "JavaScript", "TypeScript"}
+# De estos solo se cuentan comentarios y anidamiento, que se leen igual en todos.
+OTROS_CON_LLAVES = {".java", ".go", ".rs", ".php", ".cs", ".c", ".cpp", ".kt", ".swift"}
 
 # Por debajo de esta proporcion de codigo analizado, la nota de
 # mantenibilidad habla de una parte pequena del proyecto y hay que decirlo.
@@ -29,6 +32,8 @@ LONG_FUNCTION_LINES = 60
 LOW_COMMENT_RATIO = 0.03
 # Anidamiento por encima del cual el flujo se vuelve dificil de razonar.
 DEEP_NESTING = 5
+# Contando llaves entran tambien la clase, la funcion y los objetos literales.
+DEEP_NESTING_LLAVES = 8
 
 # Se limita el numero de archivos leidos para que un monorepo enorme no
 # dispare el tiempo de analisis; la muestra sigue siendo representativa.
@@ -37,6 +42,9 @@ MAX_FILES_TO_READ = 1500
 _JS_FUNCTION = re.compile(r"\b(function\b|=>|\bclass\b)")
 _JS_COMMENT = re.compile(r"^\s*(//|/\*|\*)")
 _TS_TYPE_HINT = re.compile(r":\s*(string|number|boolean|void|Promise|[A-Z]\w+)")
+
+
+_ANY = re.compile(r"(?::|\bas|<)\s*any\b|@ts-(?:ignore|nocheck)")
 
 
 class CodeQualityAnalyzer:
@@ -52,6 +60,11 @@ class CodeQualityAnalyzer:
         annotated_functions = 0
         total_functions = 0
         documented_functions = 0
+        # No todo se puede medir en todos los lenguajes, y una proporcion solo
+        # vale sobre lo que se midio.
+        documentable_functions = 0
+        annotatable_functions = 0
+        nesting_files = 0
         content_hashes: dict[str, list[str]] = {}
         files_read = 0
 
@@ -69,7 +82,11 @@ class CodeQualityAnalyzer:
             lenguaje = EXTENSION_TO_LANGUAGE.get(suffix)
             if lenguaje:
                 por_lenguaje[lenguaje] += 1
-            if suffix not in PYTHON_EXTENSIONS | JS_EXTENSIONS:
+            # Las pruebas, los ejemplos y lo minificado no son el codigo que hay
+            # que mantener: un archivo de pruebas de 3000 lineas no es un problema.
+            if es_material_ficticio(relative.as_posix()) or ".min." in path.name.lower():
+                continue
+            if suffix not in PYTHON_EXTENSIONS | JS_EXTENSIONS | OTROS_CON_LLAVES:
                 continue
             # Se sigue recorriendo para contar, pero no se lee mas alla del tope.
             if files_read >= MAX_FILES_TO_READ:
@@ -78,7 +95,8 @@ class CodeQualityAnalyzer:
             text = _read(path)
             if not text.strip():
                 continue
-            files_read += 1
+            files_read += suffix not in OTROS_CON_LLAVES
+            nesting_files += 1
             display = str(relative).replace("\\", "/")
 
             # Duplicacion exacta: dos archivos con identico contenido.
@@ -89,7 +107,18 @@ class CodeQualityAnalyzer:
                 stats = _analyse_python(text, display)
             else:
                 stats = _analyse_javascript(text, display)
+                if suffix in OTROS_CON_LLAVES:
+                    stats["total_functions"] = stats["annotated_functions"] = 0
+                elif suffix in (".ts", ".tsx"):
+                    # En TypeScript todo tiene tipo, escrito o deducido, menos
+                    # donde se renuncia a el con `any`.
+                    total = stats["annotatable_functions"] = stats["total_functions"]
+                    stats["annotated_functions"] = max(0, total - len(_ANY.findall(text)))
+                else:
+                    stats["annotated_functions"] = 0
 
+            documentable_functions += stats["documentable_functions"]
+            annotatable_functions += stats["annotatable_functions"]
             function_lengths.extend(stats["function_lengths"])
             long_functions.extend(stats["long_functions"])
             comment_lines += stats["comment_lines"]
@@ -99,7 +128,7 @@ class CodeQualityAnalyzer:
             documented_functions += stats["documented_functions"]
             if stats["max_nesting"] > max_nesting:
                 max_nesting = stats["max_nesting"]
-            if stats["max_nesting"] > DEEP_NESTING:
+            if stats["max_nesting"] > (DEEP_NESTING if suffix in PYTHON_EXTENSIONS else DEEP_NESTING_LLAVES):
                 deeply_nested.append((display, stats["max_nesting"]))
 
         duplicated = {h: paths for h, paths in content_hashes.items() if len(paths) > 1}
@@ -110,19 +139,24 @@ class CodeQualityAnalyzer:
         )
         comment_ratio = round(comment_lines / code_lines, 4) if code_lines else 0.0
         annotation_ratio = (
-            round(annotated_functions / total_functions, 3) if total_functions else 0.0
+            round(annotated_functions / annotatable_functions, 3) if annotatable_functions else 0.0
         )
         documentation_ratio = (
-            round(documented_functions / total_functions, 3) if total_functions else 0.0
+            round(documented_functions / documentable_functions, 3) if documentable_functions else 0.0
         )
 
         metrics = {
             "analyzed_code_files": files_read,
             "total_functions": total_functions,
+            "measured_function_count": len(function_lengths),
+            "documentable_function_count": documentable_functions,
+            "annotatable_function_count": annotatable_functions,
+            "code_line_count": code_lines,
             "average_function_lines": average_function_lines,
             "long_function_count": len(long_functions),
             "max_nesting_depth": max_nesting,
             "deeply_nested_file_count": len(deeply_nested),
+            "deep_nesting_ratio": round(len(deeply_nested) / nesting_files, 3) if nesting_files else 0.0,
             "comment_ratio": comment_ratio,
             "type_annotation_ratio": annotation_ratio,
             "function_documentation_ratio": documentation_ratio,
@@ -250,8 +284,15 @@ def _analyse_python(text: str, display: str) -> dict:
                 stats["long_functions"].append((display, node.name, length))
             if node.returns is not None or any(a.annotation for a in node.args.args):
                 stats["annotated_functions"] += 1
-            if ast.get_docstring(node):
-                stats["documented_functions"] += 1
+            stats["annotatable_functions"] += 1
+            documentacion = ast.get_docstring(node, clean=False)
+            # Lo privado y lo de tres lineas se explica con su nombre.
+            if not node.name.startswith("_") and length > 5:
+                stats["documentable_functions"] += 1
+                stats["documented_functions"] += documentacion is not None
+            stats["comment_lines"] += len((documentacion or "").splitlines())
+        elif isinstance(node, (ast.ClassDef, ast.Module)):
+            stats["comment_lines"] += len((ast.get_docstring(node, clean=False) or "").splitlines())
 
     stats["max_nesting"] = _python_nesting(tree)
     return stats
@@ -302,5 +343,7 @@ def _empty_stats() -> dict:
         "total_functions": 0,
         "annotated_functions": 0,
         "documented_functions": 0,
+        "documentable_functions": 0,
+        "annotatable_functions": 0,
         "max_nesting": 0,
     }

@@ -27,7 +27,12 @@ from urllib.parse import quote
 import httpx
 
 from app.analyzers.base import AnalyzerResult, FindingData
-from app.analyzers.repository.paquetes import Paquete, recoger_paquetes, tiene_lockfile
+from app.analyzers.repository.paquetes import (
+    Paquete,
+    hay_manifiesto_sin_lector,
+    recoger_paquetes,
+    tiene_lockfile,
+)
 from app.analyzers.repository.sin_dependencias import no_usa_dependencias
 
 OSV_BATCH_URL = "https://api.osv.dev/v1/querybatch"
@@ -67,6 +72,7 @@ class DependenciesAnalyzer:
             # cambio, lo da solo portabilidad: es un unico problema.
             "has_dependency_lockfile": tiene_lockfile(repo_dir),
             "has_no_dependencies": not packages and no_usa_dependencias(repo_dir),
+            "has_unreadable_manifest": not packages and hay_manifiesto_sin_lector(repo_dir),
         }
 
         findings: list[FindingData] = []

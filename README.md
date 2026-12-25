@@ -46,17 +46,19 @@ Además: **seguimiento continuo** de los proyectos que enganches, avisos cuando 
 
 **Los puntos se ganan, no se regalan.** Cada dimensión parte de cero y solo sube con evidencia real. Un repositorio vacío no puntúa alto por no tener problemas detectados: puntúa bajo porque no demuestra nada.
 
-Además hay techos por gravedad: un hallazgo **crítico** limita la nota a 40 y uno **alto** la limita a 70, por buena que sea el resto del análisis. Un secreto filtrado no se compensa con buena documentación.
+Además hay techos por gravedad: un hallazgo **crítico** deja la nota entre 0 y 40 y uno **alto** la limita a 70, por buena que sea el resto del análisis. Un secreto filtrado no se compensa con buena documentación.
 
 Ser exigente no es lo mismo que ser injusto. La escala se contrasta contra proyectos de calidad conocida, con análisis reales fijados en las pruebas de calibración:
 
 | Proyecto | Nota |
 |---|---|
-| axios/axios | 63 |
-| pallets/flask | 58 |
-| octocat/Hello-World (repositorio de ejemplo, vacío) | 2 |
+| axios/axios | 96 |
+| pallets/flask | 88 |
+| OWASP/NodeGoat (inseguro a propósito) | 30 |
 
-Hasta octubre de 2026 eran 68, 64 y 7: la **actividad del proyecto** (estrellas, forks, frescura) pesaba un 15% de la nota, y no es calidad según ISO/IEC 25010. Ahora se enseña aparte, como indicador de salud, y no entra en la nota.
+Desde diciembre de 2026 solo cuenta lo que aplica a cada proyecto: a una librería no se le pide un contenedor, y lo que no se sabe medir en su lenguaje no resta. Por eso Axios y Flask suben desde 63 y 58.
+
+Hasta octubre de 2026 la **actividad del proyecto** (estrellas, forks, frescura) pesaba un 15% de la nota, y no es calidad según ISO/IEC 25010. Ahora se enseña aparte, como indicador de salud, y no entra en la nota.
 
 > Las puntuaciones son una aproximación al modelo ISO/IEC 25010:2023. **No constituyen una certificación oficial.** El mapeo completo, con sus límites declarados, está en [`docs/ISO_25010_MAPPING.md`](docs/ISO_25010_MAPPING.md).
 

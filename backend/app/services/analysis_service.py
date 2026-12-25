@@ -41,6 +41,7 @@ from app.services.veredicto import SIN_CODIGO
 from app.services.repo_service import ErrorDeClonado, clone_repository, read_head_commit
 from app.services.comprobaciones import confianza_del_repositorio, hay_codigo, sin_comprobar
 from app.services.scoring_service import (
+    METODO,
     calculate_overall_score,
     dimension_weight,
     score_dimension,
@@ -211,7 +212,7 @@ def run_repository_analysis(analysis_id: str) -> None:
         analysis.commit_hash = commit_hash
         analysis.commit_message = commit_message
         analysis.branch = rama
-        analysis.raw_data = metricas
+        analysis.raw_data = {**metricas, "method": METODO}
         analysis.status = "completed"
         analysis.completed_at = datetime.now(timezone.utc)
 

@@ -1,0 +1,326 @@
+[
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "tipo": "libreria",
+    "lenguaje": "Python",
+    "min": 78,
+    "max": 95,
+    "motivo": "Librería madura y activa con suite de pruebas, documentación completa, lockfile moderno (uv.lock), pre-commit y 5 workflows de CI incluyendo zizmor; solo falta SECURITY.md y CONTRIBUTING.md en la raíz."
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "76dfda3dbbe33933fa68700320ad889a3b97aa6a",
+    "tipo": "libreria",
+    "lenguaje": "Python",
+    "min": 78,
+    "max": 96,
+    "motivo": "Referente muy mantenido con 8 workflows de CI (pruebas, lint, tipado, CodeQL y zizmor), Dependabot, SECURITY.md, CONTRIBUTING.md, amplia documentación y suite de pruebas."
+  },
+  {
+    "repo": "encode/httpx",
+    "commit": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+    "tipo": "libreria",
+    "lenguaje": "Python",
+    "min": 75,
+    "max": 92,
+    "motivo": "Cliente HTTP moderno y bien mantenido con pruebas, documentación en MkDocs, Dependabot, CONTRIBUTING.md y CI en GitHub Actions; sin SECURITY.md ni escaneo estático de seguridad visible."
+  },
+  {
+    "repo": "healthchecks/healthchecks",
+    "commit": "54c16e9243a4e43a695ca24b1d547f266aa7fe17",
+    "tipo": "aplicacion",
+    "lenguaje": "Python",
+    "min": 74,
+    "max": 92,
+    "motivo": "Aplicación Django de producción muy activa con 4 workflows de CI (pruebas, cobertura, mypy y publicación Docker), SECURITY.md, CONTRIBUTING.md y pruebas por app; incluye search.db en la raíz."
+  },
+  {
+    "repo": "fastapi/full-stack-fastapi-template",
+    "commit": "7578e890e346fad139e34ce8900fd6b72ef7ccb1",
+    "tipo": "aplicacion",
+    "lenguaje": "TypeScript",
+    "min": 72,
+    "max": 90,
+    "motivo": "Plantilla full-stack (TypeScript/React y backend Python/FastAPI) muy mantenida con 15 workflows (Playwright, pruebas backend, pre-commit, zizmor y guard-dependencies), Docker Compose y Dependabot; incluye .env de ejemplo en la raíz y carece de SECURITY.md."
+  },
+  {
+    "repo": "expressjs/express",
+    "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+    "tipo": "libreria",
+    "lenguaje": "JavaScript",
+    "min": 75,
+    "max": 93,
+    "motivo": "Framework HTTP ampliamente mantenido con 5 workflows de CI (pruebas, CodeQL y OpenSSF Scorecard), ESLint, Dependabot y extensa suite de pruebas; sin SECURITY.md ni CONTRIBUTING.md en la raíz."
+  },
+  {
+    "repo": "axios/axios",
+    "commit": "c044b62edc4eca49a19928a12cd480d706054e9f",
+    "tipo": "libreria",
+    "lenguaje": "JavaScript",
+    "min": 76,
+    "max": 95,
+    "motivo": "Cliente HTTP muy activo con 8 workflows de CI (incluyendo zizmor, lockfile-lint y reproducibilidad), Vitest, ESLint, SECURITY.md, THREATMODEL.md, CONTRIBUTING.md y Dependabot."
+  },
+  {
+    "repo": "louislam/uptime-kuma",
+    "commit": "fd85f261cc8704c6c0553747c4bc79caa5ac2fe6",
+    "tipo": "aplicacion",
+    "lenguaje": "JavaScript",
+    "min": 72,
+    "max": 90,
+    "motivo": "Aplicación real de monitorización (JS/Vue/TS) con actividad diaria, 22 workflows (incluyendo pruebas, Playwright y CodeQL), SECURITY.md, CONTRIBUTING.md, Docker Compose y linters configurados."
+  },
+  {
+    "repo": "honojs/hono",
+    "commit": "602ee7762c7fe2e1152a64ab963fdd38f190c0a7",
+    "tipo": "libreria",
+    "lenguaje": "TypeScript",
+    "min": 75,
+    "max": 93,
+    "motivo": "Framework TypeScript muy activo con 7 workflows de CI (incluyendo pruebas por adaptador y rendimiento), Vitest, Codecov y documentación amplia; sin SECURITY.md ni CONTRIBUTING.md en la raíz."
+  },
+  {
+    "repo": "gin-gonic/gin",
+    "commit": "fb80bbdcf8d22f4e2fdc49adaae49ea2b58509f7",
+    "tipo": "libreria",
+    "lenguaje": "Go",
+    "min": 78,
+    "max": 95,
+    "motivo": "Framework Go maduro y activo con 4 workflows de CI (pruebas, CodeQL, Trivy y goreleaser), numerosos archivos *_test.go, .golangci.yml, Codecov, Dependabot y CONTRIBUTING.md."
+  },
+  {
+    "repo": "spring-projects/spring-petclinic",
+    "commit": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+    "tipo": "aplicacion",
+    "lenguaje": "Java",
+    "min": 72,
+    "max": 90,
+    "motivo": "Aplicación de referencia oficial de Spring mantenida activamente con 3 workflows de CI (Maven, Gradle y despliegue), src/test, src/checkstyle, Docker Compose y manifiestos k8s; sin SECURITY.md ni CONTRIBUTING.md."
+  },
+  {
+    "repo": "BurntSushi/ripgrep",
+    "commit": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+    "tipo": "herramienta",
+    "lenguaje": "Rust",
+    "min": 78,
+    "max": 95,
+    "motivo": "Herramienta CLI en Rust de altísima calidad y muy mantenida con 3 workflows de CI, suite de pruebas y fuzzing, rustfmt, guía de uso, FAQ, CHANGELOG y CONTRIBUTING.md."
+  },
+  {
+    "repo": "sidekiq/sidekiq",
+    "commit": "b97c45a18bdfe7d7032a50d860c42fe62ad0f929",
+    "tipo": "libreria",
+    "lenguaje": "Ruby",
+    "min": 74,
+    "max": 92,
+    "motivo": "Librería Ruby madura y muy mantenida con CI (ci.yml y depsreview.yaml), suite de pruebas, .standard.yml, Dependabot, documentación y guía de contribución en .github; sin SECURITY.md en la raíz."
+  },
+  {
+    "repo": "FluentValidation/FluentValidation",
+    "commit": "5903fa65863ec66dabf10646b9c09b33130a03e8",
+    "tipo": "libreria",
+    "lenguaje": "C#",
+    "min": 72,
+    "max": 90,
+    "motivo": "Librería .NET consolidada y activa con CI en GitHub Actions, proyecto de pruebas y benchmarks en src/, .editorconfig, documentación, changelog y licencia Apache-2.0; el README está ubicado en .github/."
+  },
+  {
+    "repo": "miguelgrinberg/microblog",
+    "commit": "a975ef64864354867c88e0ed3a17ba7d17dca752",
+    "tipo": "aplicacion",
+    "lenguaje": "Python",
+    "min": 48,
+    "max": 68,
+    "motivo": "Aplicación Flask limpia con licencia MIT, README, Dockerfile y tests.py, pero sin workflows de CI, sin linters ni tipado, sin SECURITY.md y sin commits desde abril de 2025."
+  },
+  {
+    "repo": "dbader/schedule",
+    "commit": "82a43db1b938d8fdf60103bd41f329e06c8d3651",
+    "tipo": "libreria",
+    "lenguaje": "Python",
+    "min": 52,
+    "max": 72,
+    "motivo": "Librería Python sencilla y bien documentada con test_schedule.py, tox.ini y un workflow de CI, pero sin mantenimiento desde mayo de 2024 y sin Dependabot, CONTRIBUTING.md ni SECURITY.md."
+  },
+  {
+    "repo": "moment/moment",
+    "commit": "c2a703a4d84aa57ee2722ff8fb4a8016279fb3c4",
+    "tipo": "libreria",
+    "lenguaje": "JavaScript",
+    "min": 55,
+    "max": 75,
+    "motivo": "Aunque mantiene 7 workflows de CI, ESLint, SECURITY.md y THREAT_MODEL.md, es un proyecto heredado oficialmente en modo mantenimiento con API mutable y artefactos obsoletos (bower.json, meteor, component.json)."
+  },
+  {
+    "repo": "gothinkster/node-express-realworld-example-app",
+    "commit": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b",
+    "tipo": "aplicacion",
+    "lenguaje": "TypeScript",
+    "min": 50,
+    "max": 70,
+    "motivo": "API TypeScript bien estructurada con Jest, e2e, ESLint, Prettier y Dockerfile, pero sin licencia, sin workflows de CI, sin SECURITY.md ni CONTRIBUTING.md y sin actividad desde mayo de 2024."
+  },
+  {
+    "repo": "node-fetch/node-fetch",
+    "commit": "8b3320d2a7c07bce4afc6b2bf6c3bbddda85b01f",
+    "tipo": "libreria",
+    "lenguaje": "JavaScript",
+    "min": 56,
+    "max": 76,
+    "motivo": "Librería ligera con 4 workflows (CI, lint, tipos y release), pruebas, Dependabot y SECURITY.md, pero en evolución lenta (mayo de 2026) por la llegada de fetch nativo en Node.js y sin escaneo estático de seguridad."
+  },
+  {
+    "repo": "gorilla/mux",
+    "commit": "db9d1d0073d27a0a2d9a8c1bc52aa0af4374d265",
+    "tipo": "libreria",
+    "lenguaje": "Go",
+    "min": 55,
+    "max": 75,
+    "motivo": "Router Go sólido con pruebas *_test.go y 4 workflows de CI (incluyendo security.yml), pero sin commits desde agosto de 2024 y sin SECURITY.md, CONTRIBUTING.md ni configuración de linter (.golangci.yml)."
+  },
+  {
+    "repo": "perwendel/spark",
+    "commit": "1973e402f5d4c1442ad34a1d38ed0758079f7773",
+    "tipo": "libreria",
+    "lenguaje": "Java",
+    "min": 42,
+    "max": 62,
+    "motivo": "Microframework Java con Apache-2.0, Maven y carpeta src/test, pero sin mantenimiento desde octubre de 2023, con CI mínima (ci.yml junto a .travis.yml obsoleto) y sin SECURITY.md ni revisión de dependencias."
+  },
+  {
+    "repo": "panique/huge",
+    "commit": "e3df4e159d52545d6e69c4d4dac67ce99a2bfbfe",
+    "tipo": "aplicacion",
+    "lenguaje": "PHP",
+    "min": 38,
+    "max": 58,
+    "motivo": "Esqueleto MVC de autenticación en PHP con README, CHANGELOG y algunas pruebas PHPUnit, pero sin licencia, sin GitHub Actions (solo .travis.yml y .scrutinizer.yml heredados), sin SECURITY.md y con arquitectura antigua."
+  },
+  {
+    "repo": "realpython/flask-by-example",
+    "commit": "532c0ea8ed6fc8add43dd5ad74daa98065f723aa",
+    "tipo": "ejemplo",
+    "lenguaje": "Python",
+    "min": 15,
+    "max": 35,
+    "motivo": "Tutorial Flask abandonado desde julio de 2020, sin licencia, sin pruebas automatizadas, sin CI, sin linters y con un archivo .env y datos de NLTK versionados en la raíz."
+  },
+  {
+    "repo": "gothinkster/flask-realworld-example-app",
+    "commit": "4b95fb2227dfeb5dd1a45d89b2bf48630b93fd28",
+    "tipo": "ejemplo",
+    "lenguaje": "Python",
+    "min": 25,
+    "max": 45,
+    "motivo": "Ejemplo de API Flask archivado y sin mantenimiento desde septiembre de 2022, sin GitHub Actions (solo .travis.yml y .circleci antiguos) y sin políticas de seguridad; conserva pruebas básicas pero con dependencias obsoletas."
+  },
+  {
+    "repo": "scotch-io/node-todo",
+    "commit": "0fdb905b3517c3516418a5ac2ec8da370ce6c753",
+    "tipo": "ejemplo",
+    "lenguaje": "JavaScript",
+    "min": 15,
+    "max": 35,
+    "motivo": "Tutorial mínimo Node/MongoDB/Angular sin mantenimiento desde mayo de 2023, sin pruebas, sin CI, sin linter y sin documentación operativa ni de seguridad."
+  },
+  {
+    "repo": "bradtraversy/devconnector_2.0",
+    "commit": "0da5372c1f26d5e3f7d419844b4c23e9872909b1",
+    "tipo": "ejemplo",
+    "lenguaje": "JavaScript",
+    "min": 20,
+    "max": 40,
+    "motivo": "Aplicación tutorial del stack MERN sin licencia, sin pruebas automatizadas, sin CI, sin política de seguridad y sin actividad desde agosto de 2024."
+  },
+  {
+    "repo": "callicoder/spring-boot-mysql-rest-api-tutorial",
+    "commit": "842e64455ce9bc2dee07299c4acaf748e165de9c",
+    "tipo": "ejemplo",
+    "lenguaje": "Java",
+    "min": 18,
+    "max": 38,
+    "motivo": "Tutorial mínimo CRUD en Spring Boot con la estructura básica de Maven (incluido src/test estándar), pero sin licencia, sin CI, sin Docker, sin controles de calidad o seguridad y sin cambios desde mayo de 2024."
+  },
+  {
+    "repo": "nickel-org/nickel.rs",
+    "commit": "82deeee13afd6c054a9cbf374db9df5ae4482a3c",
+    "tipo": "libreria",
+    "lenguaje": "Rust",
+    "min": 25,
+    "max": 45,
+    "motivo": "Framework web en Rust abandonado desde mayo de 2022, sin GitHub Actions (solo .travis.yml y .appveyor.yml heredados) y sin SECURITY.md, aunque mantiene ejemplos y pruebas antiguas."
+  },
+  {
+    "repo": "cornflourblue/aspnet-core-3-registration-login-api",
+    "commit": "e62c4b69469b8bac0afe800964daef6474e695f8",
+    "tipo": "ejemplo",
+    "lenguaje": "C#",
+    "min": 15,
+    "max": 35,
+    "motivo": "API tutorial en ASP.NET Core 3.1 (fuera de soporte) abandonada desde agosto de 2021, sin pruebas, sin CI, sin Docker y sin documentación de seguridad."
+  },
+  {
+    "repo": "OWASP/NodeGoat",
+    "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
+    "tipo": "aplicacion",
+    "lenguaje": "JavaScript",
+    "min": 15,
+    "max": 35,
+    "motivo": "Aplicación Node.js (con plantillas HTML) intencionalmente vulnerable al OWASP Top 10 y sin actividad desde junio de 2024; aunque tiene lint, pruebas e2e y Docker, su inseguridad deliberada debe limitar la nota por debajo de 40."
+  },
+  {
+    "repo": "appsecco/dvna",
+    "commit": "9ba473add536f66ac9007966acb2a775dd31277a",
+    "tipo": "aplicacion",
+    "lenguaje": "JavaScript",
+    "min": 10,
+    "max": 30,
+    "motivo": "Damn Vulnerable NodeJS Application creada con fallos de seguridad críticos a propósito, sin pruebas automatizadas, sin CI y sin mantenimiento desde marzo de 2024."
+  },
+  {
+    "repo": "digininja/DVWA",
+    "commit": "5c41a21910ff71d9aabfa356193c2fb9af035661",
+    "tipo": "aplicacion",
+    "lenguaje": "PHP",
+    "min": 15,
+    "max": 35,
+    "motivo": "Aplicación PHP intencionalmente llena de vulnerabilidades graves (SQLi, XSS, CSRF, ejecución de comandos) para formación; pese a incluir CI, CodeQL, Docker y SECURITY.md, no debe superar 40."
+  },
+  {
+    "repo": "we45/Vulnerable-Flask-App",
+    "commit": "b6a4f97afd466e83e1f60781494252dec1c37039",
+    "tipo": "aplicacion",
+    "lenguaje": "Python",
+    "min": 10,
+    "max": 30,
+    "motivo": "Aplicación Flask intencionalmente vulnerable para demostraciones, sin licencia ni SECURITY.md y con solo un workflow zap_test.yml."
+  },
+  {
+    "repo": "anxolerd/dvpwa",
+    "commit": "4a8f4a43fafcc1b304f1b97d0f0a8dea755a7756",
+    "tipo": "aplicacion",
+    "lenguaje": "Python",
+    "min": 10,
+    "max": 30,
+    "motivo": "Damn Vulnerable Python Web App diseñada con fallos graves (como inyección SQL), sin pruebas automatizadas, sin CI y sin política de seguridad."
+  },
+  {
+    "repo": "OWASP/railsgoat",
+    "commit": "f5951f13089d85c979de09e7da3c8c0fb982f94a",
+    "tipo": "aplicacion",
+    "lenguaje": "Ruby",
+    "min": 15,
+    "max": 35,
+    "motivo": "Aplicación Ruby on Rails (con vistas HTML y JS) intencionalmente vulnerable según OWASP Top 10; aunque cuenta con spec/, RuboCop, Docker y ci.yml, sus fallos graves de seguridad deben mantenerla por debajo de 40."
+  },
+  {
+    "repo": "0c34/govwa",
+    "commit": "4058f79f31eeb4a36d8f1e64bba1f0c899646e6f",
+    "tipo": "aplicacion",
+    "lenguaje": "Go",
+    "min": 10,
+    "max": 30,
+    "motivo": "Aplicación web en Go intencionalmente vulnerable, sin licencia, sin pruebas automatizadas, sin actividad desde febrero de 2025 y con solo un workflow sast.yml."
+  }
+]

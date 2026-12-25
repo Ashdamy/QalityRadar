@@ -25,6 +25,16 @@ function topeDe(pendientes: Arreglo[]): number {
 }
 
 /**
+ * El techo de cada lado. En el código, un crítico reparte la nota de 0 a 40 en
+ * vez de cortarla; en una URL sí la corta. Igual que en el backend.
+ */
+function limitar(puntos: number, pendientes: Arreglo[], esCodigo: boolean, parte: number): number {
+  const tope = topeDe(pendientes);
+  if (esCodigo && pendientes.some((a) => a.severity === "critical")) return (puntos * tope) / 100;
+  return Math.min(puntos, tope * parte);
+}
+
+/**
  * Cuánto pesa cada característica en la nota global. En el modo combinado el
  * código y la producción valen la mitad cada uno.
  */
@@ -94,8 +104,9 @@ export function simular(analysis: Analysis, resueltos: ReadonlySet<string>): Sim
       lados.set(origen(nombre), (lados.get(origen(nombre)) ?? 0) + (notas.get(nombre) ?? 0) * w);
     }
     const limitada = [...lados].reduce((s, [lado, v]) => {
-      const tope = topeDe(pendientes.filter((a) => origen(a.dimension) === lado));
-      return s + Math.min(v, tope / lados.size);
+      const suyos = pendientes.filter((a) => origen(a.dimension) === lado);
+      const esCodigo = lado === "codigo" || analysis.analysis_type === "repository";
+      return s + limitar(v, suyos, esCodigo, 1 / lados.size);
     }, 0);
     // Resolver algo nunca baja la nota: el redondeo de los pesos guardados no
     // debe verse como una pérdida.
