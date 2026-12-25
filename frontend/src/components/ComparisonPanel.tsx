@@ -2,13 +2,15 @@
 
 import type { Comparison } from "@/lib/api";
 
-function trendColor(delta: number): string {
+function trendColor(delta: number | null): string {
+  if (delta === null) return "oklch(0.64 0.01 260)";
   if (delta > 0) return "oklch(0.72 0.15 150)";
   if (delta < 0) return "oklch(0.68 0.19 25)";
   return "oklch(0.64 0.01 260)";
 }
 
-function formatDelta(delta: number): string {
+function formatDelta(delta: number | null): string {
+  if (delta === null) return "—";
   if (delta > 0) return `+${delta.toFixed(0)}`;
   if (delta < 0) return `−${Math.abs(delta).toFixed(0)}`;
   return "0";
@@ -58,7 +60,13 @@ export function ComparisonPanel({
           <div className="font-mono text-[19px] font-medium" style={{ color }}>
             {formatDelta(comparison.score_delta)}
           </div>
-          <div className="text-[11px] text-faint">{comparison.trend}</div>
+          <div className="text-[11px] text-faint">
+            {comparison.trend === "sin_nota"
+              ? "Sin nota"
+              : comparison.trend === "no_comparable"
+                ? "No comparable"
+                : comparison.trend}
+          </div>
         </div>
 
         <div className="text-right">

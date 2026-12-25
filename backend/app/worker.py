@@ -13,6 +13,10 @@ celery_app = Celery(
     include=["app.tasks.analyze_repository", "app.tasks.maintenance", "app.tasks.monitoring"],
 )
 
+# Un analisis tarda minutos. Por defecto cada proceso se guarda cuatro tareas
+# por adelantado, y esperarian detras de una larga aunque haya otro libre.
+celery_app.conf.worker_prefetch_multiplier = 1
+
 # La purga corre una vez al dia. No hay prisa: es mantenimiento, y hacerla mas
 # a menudo solo anadiria carga sin cambiar el resultado.
 celery_app.conf.beat_schedule = {
@@ -25,6 +29,10 @@ celery_app.conf.beat_schedule = {
     # real de cada monitor se respeta dentro de la tarea.
     "comprobar-monitores": {
         "task": "qalitiradar.check_monitors",
+        "schedule": 5 * 60,
+    },
+    "cerrar-analisis-colgados": {
+        "task": "qalitiradar.close_stuck_analyses",
         "schedule": 5 * 60,
     },
 }

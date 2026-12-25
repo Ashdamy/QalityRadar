@@ -20,10 +20,19 @@ from app.schemas.analysis import (
     ProgressOut,
     TimelineEntry,
 )
-from app.services.comparison_service import DIMENSION_LABELS, compare_analyses
+from app.services.comparison_service import DIMENSION_LABELS, compare_analyses, notas_comparables
+from app.services.comprobaciones import esenciales_pendientes
 from app.services.summary_service import build_summary
 
 router = APIRouter(prefix="/api", tags=["history"])
+
+_RESUMEN_SIN_NOTA = (
+    "Uno de los dos análisis no tiene nota, así que no se pueden comparar las puntuaciones."
+)
+_RESUMEN_NO_COMPARABLE = (
+    "En los dos análisis no se pudo comprobar lo mismo, así que comparar las puntuaciones "
+    "engañaría. Repite el análisis para tener una comparación fiable."
+)
 
 
 def _owned_repository(db: Session, repository_id: uuid.UUID, user: User) -> Repository:
@@ -73,7 +82,9 @@ def get_benchmark(
         .order_by(Analysis.created_at.desc())
         .limit(1)
     ).first()
-    if ultimo is None:
+    # Sin nota tampoco se compara con la referencia: sus dimensiones no salen de
+    # codigo que se haya podido leer.
+    if ultimo is None or ultimo.overall_score is None:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     dimensiones = {d.name: d for d in db.scalars(select(Dimension).where(Dimension.analysis_id == ultimo.id))}
@@ -109,6 +120,14 @@ def get_benchmark(
     )
 
 
+def _pendientes(db: Session, analyses: list[Analysis]) -> dict[uuid.UUID, frozenset[str]]:
+    """Las comprobaciones esenciales que le faltan a cada uno, en una consulta."""
+    dimensiones: dict[uuid.UUID, list[Dimension]] = {a.id: [] for a in analyses}
+    for d in db.scalars(select(Dimension).where(Dimension.analysis_id.in_(list(dimensiones)))):
+        dimensiones[d.analysis_id].append(d)
+    return {a.id: esenciales_pendientes(a, dimensiones[a.id]) for a in analyses}
+
+
 @router.get("/repositories/{repository_id}/timeline", response_model=list[TimelineEntry])
 def get_timeline(
     repository_id: uuid.UUID,
@@ -125,11 +144,20 @@ def get_timeline(
         ).all()
     )
 
+    # Una nota que sube porque dejaron de buscarse secretos no es una mejora:
+    # solo se resta entre analisis que comprobaron lo mismo.
+    pendientes = _pendientes(db, analyses)
+    actual = next((a for a in reversed(analyses) if a.status == "completed"), None)
+
     entradas: list[TimelineEntry] = []
-    anterior: float | None = None
+    anterior: Analysis | None = None
     for analysis in analyses:
         score = float(analysis.overall_score) if analysis.overall_score is not None else None
-        delta = round(score - anterior, 2) if (score is not None and anterior is not None) else None
+        delta = (
+            round(score - float(anterior.overall_score), 2)
+            if score is not None and anterior is not None and pendientes[anterior.id] == pendientes[analysis.id]
+            else None
+        )
         entradas.append(
             TimelineEntry(
                 id=str(analysis.id),
@@ -139,10 +167,11 @@ def get_timeline(
                 commit_message=analysis.commit_message,
                 created_at=analysis.created_at.isoformat(),
                 delta=delta,
+                comparable=actual is None or pendientes[analysis.id] == pendientes[actual.id],
             )
         )
         if score is not None:
-            anterior = score
+            anterior = analysis
 
     # Lo mas reciente primero, que es como se lee un historial.
     entradas.reverse()
@@ -167,7 +196,12 @@ def get_progress(
 
     mejor_analisis, mejor = max(puntuaciones, key=lambda par: par[1])
     primero = puntuaciones[0][1]
-    actual = puntuaciones[-1][1]
+    # La actual es la del ultimo analisis, aunque no tenga nota: una anterior ya
+    # no describe el proyecto.
+    ultima = completados[-1].overall_score
+    actual = float(ultima) if ultima is not None else None
+    pendientes = _pendientes(db, [puntuaciones[0][0], completados[-1]])
+    comparables = pendientes[puntuaciones[0][0].id] == pendientes[completados[-1].id]
     dias = (completados[-1].created_at - completados[0].created_at).days
 
     return ProgressOut(
@@ -176,7 +210,7 @@ def get_progress(
         best_score=mejor,
         best_score_at=mejor_analisis.created_at.isoformat(),
         first_score=primero,
-        total_delta=round(actual - primero, 2),
+        total_delta=round(actual - primero, 2) if actual is not None and comparables else None,
         days_tracked=dias,
     )
 
@@ -226,23 +260,30 @@ def get_comparison(
         select(Regression).where(Regression.comparison_id == comparison.id)
     ).all()
 
+    con_nota = previo.overall_score is not None and actual.overall_score is not None
+
     origen = None
-    if comparison.summary_text is None:
+    resumen = comparison.summary_text
+    comparables = notas_comparables(db, previo, actual)
+    if not comparables:
+        resumen = _RESUMEN_NO_COMPARABLE if con_nota else _RESUMEN_SIN_NOTA
+    elif resumen is None:
         repository = db.get(Repository, actual.repository_id)
         dias = (actual.created_at - previo.created_at).days
         texto, origen = build_summary(
             repository_name=repository.full_name if repository else "el proyecto",
-            previous_score=float(previo.overall_score or 0),
-            current_score=float(actual.overall_score or 0),
+            previous_score=float(previo.overall_score),
+            current_score=float(actual.overall_score),
             days_between=dias,
             improvements=[m.description for m in mejoras],
             regressions=[r.description for r in regresiones],
             api_key=getattr(get_settings(), "huggingface_api_key", None) or None,
         )
-        comparison.summary_text = texto
+        comparison.summary_text = resumen = texto
         db.commit()
 
-    delta = float(comparison.score_delta)
+    # Si no son comparables, el 0 guardado en la base es de relleno: no se ensena.
+    delta = float(comparison.score_delta) if comparables else None
     return ComparisonOut(
         id=str(comparison.id),
         analysis_1_id=str(previo.id),
@@ -250,8 +291,12 @@ def get_comparison(
         previous_score=float(previo.overall_score) if previo.overall_score is not None else None,
         current_score=float(actual.overall_score) if actual.overall_score is not None else None,
         score_delta=delta,
-        trend="mejorando" if delta > 0 else "empeorando" if delta < 0 else "estable",
-        summary_text=comparison.summary_text,
+        trend=(
+            "sin_nota" if not con_nota
+            else "no_comparable" if delta is None
+            else "mejorando" if delta > 0 else "empeorando" if delta < 0 else "estable"
+        ),
+        summary_text=resumen,
         summary_source=origen,
         improvements=[_to_change(m) for m in mejoras],
         regressions=[_to_change(r, severity=True) for r in regresiones],

@@ -28,6 +28,7 @@ export const COLOR_VEREDICTO: Record<Veredicto["nivel"], string> = {
   apto: "#7fd99a",
   apto_condicionado: "#f1c860",
   no_apto: "#f58c78",
+  no_evaluable: "#a9b8d3",
 };
 
 export const SEVERIDAD: Record<AnalysisFinding["severity"], { gravedad: string; color: string }> = {

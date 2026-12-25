@@ -28,6 +28,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.analysis import Analysis, Dimension, Finding
+from app.services.comparison_service import notas_comparables, pendientes_de
+from app.services.comprobaciones import lo_encontro
 from app.utils.texto import sin_tildes
 
 # Umbral del spec. Por debajo, la variacion es ruido entre commits.
@@ -47,10 +49,14 @@ def build_notifications(db: Session, analysis: Analysis) -> list[dict]:
         return _aviso_de_punto_de_partida(analysis)
 
     avisos: list[dict] = []
-    _avisar_por_caida_de_nota(analysis, anterior, avisos)
+    # Si en uno se buscaron secretos y en el otro no, la nota cambia sin que
+    # haya cambiado el proyecto.
+    comparables = notas_comparables(db, anterior, analysis)
+    if comparables:
+        _avisar_por_caida_de_nota(analysis, anterior, avisos)
     _avisar_por_hallazgos_nuevos(db, analysis, anterior, avisos)
     _avisar_por_caida_de_cobertura(db, analysis, anterior, avisos)
-    if analysis.triggered_by == "monitor":
+    if comparables and analysis.triggered_by == "monitor":
         _avisar_del_analisis_automatico(analysis, anterior, avisos)
     return avisos
 
@@ -84,8 +90,21 @@ def persist_notifications(db: Session, analysis: Analysis) -> int:
 
 
 def _aviso_de_punto_de_partida(analysis: Analysis) -> list[dict]:
-    if analysis.triggered_by != "monitor" or analysis.overall_score is None:
+    if analysis.triggered_by != "monitor":
         return []
+    if analysis.overall_score is None:
+        # Callar dejaria al usuario sin saber si la vigilancia quedo activa.
+        return [
+            {
+                "kind": "monitor_baseline",
+                "severity": "info",
+                "title": "Vigilancia activa: todavía sin nota",
+                "body": (
+                    "No hemos encontrado código que podamos leer, así que no hay "
+                    "puntuación de partida. Se analizará solo cada vez que subas cambios."
+                ),
+            }
+        ]
     return [
         {
             "kind": "monitor_baseline",
@@ -196,6 +215,18 @@ def _titulos(db: Session, analysis_id: uuid.UUID, severidades: set[str]) -> set[
     }
 
 
+_SIN_MIRAR_ANTES = "El análisis anterior no pudo comprobarlo todo, así que puede llevar tiempo ahí: "
+
+
+def _de_lo_que_no_se_miraba(db: Session, actual: Analysis, anterior: Analysis) -> set[str]:
+    """Titulos de hoy que salen de algo que el analisis anterior no comprobo."""
+    pendientes = pendientes_de(db, anterior)
+    if not pendientes:
+        return set()
+    hallazgos = db.scalars(select(Finding).where(Finding.analysis_id == actual.id))
+    return {f.title for f in hallazgos if any(lo_encontro(c, f) for c in pendientes)}
+
+
 def _avisar_por_hallazgos_nuevos(
     db: Session, actual: Analysis, anterior: Analysis, avisos: list[dict]
 ) -> None:
@@ -205,13 +236,19 @@ def _avisar_por_hallazgos_nuevos(
     criticos_nuevos = _nuevos(
         _titulos(db, actual.id, {"critical"}), _titulos(db, anterior.id, {"critical"})
     )
+    # Si antes no se buscaba, se avisa igual, pero sin decir que es de ahora.
+    antes_sin_mirar = _de_lo_que_no_se_miraba(db, actual, anterior)
     if criticos_nuevos:
+        recientes = criticos_nuevos - antes_sin_mirar
         avisos.append(
             {
                 "kind": "new_critical",
                 "severity": "critical",
-                "title": f"{len(criticos_nuevos)} riesgo(s) crítico(s) nuevo(s)",
-                "body": "Ha aparecido desde el análisis anterior: "
+                "title": f"{len(criticos_nuevos)} riesgo(s) crítico(s) "
+                + ("nuevo(s)" if recientes else "detectado(s)"),
+                "body": (
+                    "Ha aparecido desde el análisis anterior: " if recientes == criticos_nuevos else _SIN_MIRAR_ANTES
+                )
                 + "; ".join(sorted(criticos_nuevos)[:3]),
             }
         )
@@ -242,8 +279,9 @@ def _avisar_por_hallazgos_nuevos(
             {
                 "kind": "new_vulnerability",
                 "severity": "high",
-                "title": f"{len(nuevas)} problema(s) de seguridad nuevo(s)",
-                "body": "Se ha introducido desde el análisis anterior: "
+                "title": f"{len(nuevas)} problema(s) de seguridad "
+                + ("nuevo(s)" if nuevas - antes_sin_mirar else "detectado(s)"),
+                "body": (_SIN_MIRAR_ANTES if nuevas & antes_sin_mirar else "Se ha introducido desde el análisis anterior: ")
                 + "; ".join(sorted(nuevas)[:3]),
             }
         )
@@ -266,6 +304,9 @@ def _cobertura(db: Session, analysis_id: uuid.UUID) -> float | None:
 def _avisar_por_caida_de_cobertura(
     db: Session, actual: Analysis, anterior: Analysis, avisos: list[dict]
 ) -> None:
+    # Sin nota no habia codigo legible: un 0% de pruebas no seria una caida.
+    if actual.overall_score is None or anterior.overall_score is None:
+        return
     ahora = _cobertura(db, actual.id)
     antes = _cobertura(db, anterior.id)
     if ahora is None or antes is None:

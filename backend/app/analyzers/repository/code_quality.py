@@ -138,7 +138,12 @@ class CodeQualityAnalyzer:
             cobertura = round(analizables / total_fuente, 3)
             # Una sola clave: scoring_service la excluye del recuento de
             # evidencia, porque dice cuanto se miro, no como es el codigo.
-            metrics["language_coverage"] = {"ratio": cobertura, "unanalyzed": fuera}
+            metrics["language_coverage"] = {
+                "ratio": cobertura,
+                "unanalyzed": fuera,
+                # En un repositorio enorme solo se lee una muestra.
+                "read": round(min(1.0, MAX_FILES_TO_READ / analizables), 3) if analizables else 1.0,
+            }
             if cobertura < COBERTURA_MINIMA:
                 lista = ", ".join(f"{lang} ({n} archivos)" for lang, n in fuera.items())
                 findings.append(

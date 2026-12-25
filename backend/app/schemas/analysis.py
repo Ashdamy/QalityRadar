@@ -75,7 +75,7 @@ class BenchmarkOut(BaseModel):
 
 
 class VeredictoOut(BaseModel):
-    nivel: str  # apto | apto_condicionado | no_apto
+    nivel: str  # apto | apto_condicionado | no_apto | no_evaluable
     etiqueta: str
     provisional: bool
     motivos: list[str]
@@ -140,8 +140,21 @@ class ArregloOut(BaseModel):
 
 
 class AnteriorOut(BaseModel):
-    score: float
+    # Nula si aquel no era evaluable.
+    score: float | None
     created_at: str
+    # False si no se comprobo lo mismo: las notas no se pueden restar.
+    comparable: bool = True
+
+
+class SinComprobarOut(BaseModel):
+    """Una comprobacion que no se hizo. Ver services/comprobaciones.py."""
+
+    id: str
+    label: str
+    # Sin ella no se puede dar un apto.
+    essential: bool
+    detail: str
 
 
 class AnalysisOut(BaseModel):
@@ -163,6 +176,8 @@ class AnalysisOut(BaseModel):
     combined: CombinedOut | None = None
     # Si la calidad del codigo solo pudo analizarse en parte del proyecto.
     coverage_notice: str | None = None
+    # Lo que no se pudo comprobar, lo esencial primero.
+    unchecked: list[SinComprobarOut] = []
     # Calculado al leer; nulo si el analisis no ha terminado bien.
     verdict: VeredictoOut | None = None
     # Metricas importadas de SonarCloud, si las hay.
@@ -190,6 +205,8 @@ class TimelineEntry(BaseModel):
     commit_message: str | None = None
     created_at: str
     delta: float | None = None
+    # False si no se comprobo lo mismo que en el ultimo analisis.
+    comparable: bool = True
 
 
 class ProgressOut(BaseModel):
@@ -217,7 +234,7 @@ class ComparisonOut(BaseModel):
     analysis_2_id: str
     previous_score: float | None = None
     current_score: float | None = None
-    score_delta: float
+    score_delta: float | None
     trend: str
     summary_text: str | None = None
     summary_source: str | None = None

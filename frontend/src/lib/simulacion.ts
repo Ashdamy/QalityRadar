@@ -46,8 +46,14 @@ export function puntosDe(analysis: Analysis, arreglo: Arreglo): number {
   return Object.entries(arreglo.gains).reduce((s, [d, puntos]) => s + puntos * (peso.get(d) ?? 0), 0);
 }
 
+/** Si faltó una comprobación sin la que no se puede dar "apto". */
+export function faltaEsencial(analysis: Analysis): boolean {
+  return (analysis.unchecked ?? []).some((c) => c.essential);
+}
+
 export interface Simulacion {
-  nota: number;
+  // Nula si el análisis no tiene nota: no se inventa.
+  nota: number | null;
   nivel: Veredicto["nivel"];
   etiqueta: string;
 }
@@ -56,12 +62,20 @@ const ETIQUETAS: Record<Veredicto["nivel"], string> = {
   apto: "Apto",
   apto_condicionado: "Apto condicionado",
   no_apto: "No apto",
+  no_evaluable: "No evaluable",
 };
 
 export function simular(analysis: Analysis, resueltos: ReadonlySet<string>): Simulacion {
   const arreglos = analysis.fixes ?? [];
   const hechos = arreglos.filter((a) => resueltos.has(a.id));
   const pendientes = arreglos.filter((a) => !resueltos.has(a.id));
+  const criticos = pendientes.some((a) => a.severity === "critical");
+
+  const original = analysis.overall_score;
+  if (original === null) {
+    const nivel = criticos ? "no_apto" : "no_evaluable";
+    return { nota: null, nivel, etiqueta: ETIQUETAS[nivel] };
+  }
 
   const notas = new Map(analysis.dimensions.map((d) => [d.name, d.score]));
   for (const a of hechos) {
@@ -71,8 +85,7 @@ export function simular(analysis: Analysis, resueltos: ReadonlySet<string>): Sim
     }
   }
 
-  const original = analysis.overall_score ?? 0;
-  let nota = original;
+  let nota: number = original;
   if (hechos.length > 0) {
     // Cada lado del combinado se limita primero por sus propios problemas.
     const peso = pesos(analysis);
@@ -89,9 +102,13 @@ export function simular(analysis: Analysis, resueltos: ReadonlySet<string>): Sim
     nota = Math.max(original, Math.min(limitada, topeDe(pendientes)));
   }
 
-  const criticos = pendientes.some((a) => a.severity === "critical");
   const altos = pendientes.some((a) => a.severity === "high");
-  const nivel = nota < 40 || criticos ? "no_apto" : nota < 60 || altos ? "apto_condicionado" : "apto";
+  const nivel =
+    nota < 40 || criticos
+      ? "no_apto"
+      : nota < 60 || altos || faltaEsencial(analysis)
+        ? "apto_condicionado"
+        : "apto";
   return { nota, nivel, etiqueta: ETIQUETAS[nivel] };
 }
 

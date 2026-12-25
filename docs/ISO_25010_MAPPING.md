@@ -189,8 +189,7 @@ En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar
 
 - Se cuenta qué proporción de los archivos de código fuente se pudo analizar (sin contar dependencias instaladas como `node_modules`).
 - Si es **menor del 70%**, aparece un hallazgo informativo **"Cobertura parcial de lenguajes"** con los lenguajes que quedaron fuera y cuántos archivos tienen, y un aviso destacado en el resultado, en el informe compartido y en el PDF, antes de las notas.
-- La **confianza baja** en la parte de la nota que descansa sobre código sin analizar: se multiplica por `1 − peso_mantenibilidad × proporción_no_analizada`. Un repositorio todo en Java pierde un 23,5%.
-- La cobertura **no cuenta como evidencia** para la confianza: dice cuánto se miró, no cómo es el código.
+- La **confianza baja** en proporción a lo que no se supo leer (ver *Confianza y comprobaciones pendientes*).
 
 ## Seguridad (peso 23,5%)
 
@@ -287,10 +286,19 @@ Encima de la nota, cada análisis terminado (repositorio, URL o combinado) lleva
 | **No apto** | nota global < 40, o al menos un hallazgo **crítico** |
 | **Apto condicionado** | nota entre 40 y 59, o al menos un hallazgo **alto** |
 | **Apto** | nota ≥ 60 y ningún hallazgo alto ni crítico |
+| **No evaluable** | el análisis terminó sin nota: no hay código en los lenguajes que se reconocen, y no hay ningún hallazgo crítico |
 
 Si se cumplen varias condiciones gana la más grave. El veredicto se marca **provisional** cuando la confianza es menor del 50 % o el análisis lleva el aviso de *Cobertura parcial de lenguajes*: con tanto sin mirar, no se puede afirmar con la misma seguridad.
 
 Cada veredicto lista sus motivos en frases cortas ("Hay 1 hallazgo alto en Seguridad") y lleva siempre el texto fijo: *Indicador interno basado en ISO/IEC 25010. No constituye una certificación oficial.* Aparece en la interfaz, en el informe compartido y en la primera página del PDF.
+
+### Confianza y comprobaciones pendientes
+
+La confianza de un repositorio dice qué parte de la nota descansa en algo que de verdad se comprobó. Cada comprobación pesa lo que pesa su característica; las que leen el código (calidad y manejo de errores) cuentan solo por la parte en Python, JavaScript o TypeScript (`app/services/comprobaciones.py`).
+
+Buscar secretos y consultar las vulnerabilidades de las dependencias son **esenciales**. Si una no se hizo (también si el repositorio no fija ninguna versión o usa un gestor que no sabemos leer), el informe y el PDF lo dicen, la confianza no pasa del 60 %, y el veredicto nunca es *Apto*: se queda en *Apto condicionado (provisional)*. Dos análisis en los que no se comprobó lo mismo no comparan sus notas, y un secreto que hoy no se buscó no sale como resuelto.
+
+Se calcula al leer, así que también se aplica al veredicto de los análisis antiguos. La nota ya guardada no cambia. Un límite: si en un análisis antiguo Gitleaks se cayó a mitad, quedó guardado como «sin secretos» y no se distingue; hay que repetirlo.
 
 
 ---

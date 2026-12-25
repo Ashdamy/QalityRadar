@@ -21,6 +21,7 @@ from app.schemas.analysis import (
     FindingOut,
     NavegadorOut,
     PlanItemOut,
+    SinComprobarOut,
     SonarImportIn,
     SonarOut,
 )
@@ -33,6 +34,8 @@ from app.services.rate_limit_service import (
 )
 from app.services.scoring_service import calculate_overall_score, score_dimension, subcharacteristics
 from app.services.sonar_service import SonarError, clave_valida, obtener_metricas
+from app.services.comparison_service import pendientes_de
+from app.services.comprobaciones import confianza_a_ensenar, sin_comprobar_de
 from app.services.report_service import aviso_de_cobertura, build_analysis_report, veredicto_de
 from app.tasks import queue_combined_analysis, queue_repository_analysis, queue_url_analysis
 
@@ -166,7 +169,6 @@ def _analisis_anterior(db: Session, analysis: Analysis) -> AnteriorOut | None:
             Analysis.repository_id.is_not_distinct_from(analysis.repository_id),
             DeployedApp.url.is_not_distinct_from(app_row.url if app_row else None),
             Analysis.status == "completed",
-            Analysis.overall_score.is_not(None),
             Analysis.created_at < analysis.created_at,
         )
         .order_by(Analysis.created_at.desc())
@@ -174,7 +176,11 @@ def _analisis_anterior(db: Session, analysis: Analysis) -> AnteriorOut | None:
     )
     if anterior is None:
         return None
-    return AnteriorOut(score=float(anterior.overall_score), created_at=anterior.created_at.isoformat())
+    return AnteriorOut(
+        score=float(anterior.overall_score) if anterior.overall_score is not None else None,
+        created_at=anterior.created_at.isoformat(),
+        comparable=pendientes_de(db, anterior) == pendientes_de(db, analysis),
+    )
 
 
 def serialize_analysis(db: Session, analysis: Analysis) -> AnalysisOut:
@@ -200,9 +206,7 @@ def serialize_analysis(db: Session, analysis: Analysis) -> AnalysisOut:
         id=str(analysis.id),
         status=analysis.status,
         overall_score=float(analysis.overall_score) if analysis.overall_score is not None else None,
-        confidence_level=(
-            float(analysis.confidence_level) if analysis.confidence_level is not None else None
-        ),
+        confidence_level=confianza_a_ensenar(analysis, dimensions),
         commit_hash=analysis.commit_hash,
         commit_message=analysis.commit_message,
         error_message=analysis.error_message,
@@ -212,7 +216,12 @@ def serialize_analysis(db: Session, analysis: Analysis) -> AnalysisOut:
         repository_full_name=repository.full_name if repository else None,
         combined=_combined_block(db, analysis),
         coverage_notice=aviso_de_cobertura(dimensions),
-        verdict=veredicto_de(analysis, findings),
+        unchecked=(
+            [SinComprobarOut(**f) for f in sin_comprobar_de(analysis, dimensions)]
+            if analysis.status == "completed"
+            else []
+        ),
+        verdict=veredicto_de(analysis, findings, dimensions),
         sonar=(
             SonarOut(
                 project_key=analysis.sonar_project_key,
@@ -224,7 +233,8 @@ def serialize_analysis(db: Session, analysis: Analysis) -> AnalysisOut:
         ),
         browser=_medicion_en_navegador(analysis),
         fixes=[ArregloOut(**a) for a in arreglos],
-        simulable=simulable,
+        # Sin nota no hay puntos que prometer.
+        simulable=simulable and analysis.overall_score is not None,
         created_at=analysis.created_at.isoformat() if analysis.created_at else None,
         target_url=app_row.url if app_row else None,
         dimensions=[
@@ -385,9 +395,11 @@ def import_sonar_metrics(
 
     dimensiones = db.scalars(select(Dimension).where(Dimension.analysis_id == analysis.id)).all()
     hallazgos = db.scalars(select(Finding).where(Finding.analysis_id == analysis.id)).all()
-    analysis.overall_score = calculate_overall_score(
-        {d.name: float(d.score) for d in dimensiones}, list(hallazgos)
-    )
+    # Un "no evaluable" lo sigue siendo: SonarCloud no aporta el resto.
+    if analysis.overall_score is not None:
+        analysis.overall_score = calculate_overall_score(
+            {d.name: float(d.score) for d in dimensiones}, list(hallazgos)
+        )
     db.commit()
     return serialize_para_su_dueno(db, analysis)
 

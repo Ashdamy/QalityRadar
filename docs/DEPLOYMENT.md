@@ -189,7 +189,7 @@ Estas defensas no hacían falta mientras el proyecto corría en un ordenador pro
 | Reconocimiento gratis de la API | **`/docs` apagado** con `ENABLE_API_DOCS=false` |
 | Un backup de `.env` subido sin querer | **`.env.*` ignorado** en git |
 
-Sobre el tope global: `MAX_GLOBAL_CONCURRENT = 6` está pensado para una máquina de 4 GB. Cada análisis reserva 512 MB, así que en el peor caso son 3 GB más PostgreSQL. **Si despliegas en una máquina más pequeña, baja ese número** en `app/services/rate_limit_service.py`.
+Sobre el tope global: `MAX_GLOBAL_CONCURRENT` vale 6 por defecto, que está pensado para una máquina de 4 GB. Cada análisis reserva 512 MB, así que en el peor caso son 3 GB más PostgreSQL. **Ajústalo en `backend/.env` a la memoria que tengas** (la API y el worker leen el mismo valor): bájalo en una máquina más pequeña y súbelo al añadir workers.
 
 Sobre el registro: cada cuenta con contraseña necesita un buzón real, y además solo se pueden crear 5 por hora desde la misma IP. Un correo desechable sigue colando, así que esto sube el coste del abuso pero no lo elimina.
 
@@ -202,6 +202,7 @@ El inventario completo de defensas, con lo que **no** está cubierto, está en [
 - **Memoria.** Es lo primero que se agota. `docker stats` durante un análisis.
 - **Espacio en disco.** Cada análisis clona un repositorio. Se borran solos, pero las imágenes de Docker se acumulan: `docker system prune` de vez en cuando.
 - **Límite de la API de GitHub.** 5.000 peticiones por hora y por token. La vigilancia gasta una por comprobación, así que hace falta mucho para agotarlo.
+- **Los análisis colgados.** Si un worker se cae a medias, Celery Beat cierra sus análisis como `timeout` a los 15 minutos (25 los combinados) y devuelve el hueco. Sin Beat en marcha se quedan «analizando» para siempre.
 - **La purga.** Corre sola una vez al día y mantiene la base acotada. Si Celery Beat no está en marcha, la base crece sin freno.
 
 ---

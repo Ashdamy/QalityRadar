@@ -2,11 +2,18 @@
 
 from app.core.database import SessionLocal
 from app.services.audit_service import purge_old_events
+from app.services.recovery_service import close_stuck_analyses
 from app.services.retention_service import purge_old_analyses
 from app.services.session_service import purge_expired as purge_expired_tokens
 from app.services.share_service import purge_expired_links
 from app.services.verification_service import purge_unverified_accounts
 from app.worker import celery_app
+
+
+@celery_app.task(name="qalitiradar.close_stuck_analyses")
+def close_stuck_analyses_task() -> int:
+    with SessionLocal() as db:
+        return close_stuck_analyses(db)
 
 
 @celery_app.task(name="qalitiradar.purge_old_analyses")

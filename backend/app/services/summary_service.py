@@ -181,6 +181,10 @@ SEVERITY_LABELS = {
 }
 
 
+def frase_sin_comprobar(nombres: list[str] | None) -> str:
+    return f" Quedó sin comprobar: {', '.join(nombres).lower()}." if nombres else ""
+
+
 def build_analysis_summary(
     *,
     target_name: str,
@@ -189,12 +193,17 @@ def build_analysis_summary(
     dimensions: list[tuple[str, float]],
     findings: list[tuple[str, str]],
     api_key: str | None = None,
+    unchecked: list[str] | None = None,
 ) -> tuple[str, str]:
     """Resumen en prosa de un analisis suelto.
 
     `dimensions` son pares (nombre, puntuacion) y `findings` pares
-    (gravedad, titulo). Devuelve (texto, origen).
+    (gravedad, titulo). `unchecked` son los nombres de lo que no se comprobo.
+    Devuelve (texto, origen).
     """
+    # Se anade aqui y no se le pide al modelo: que falte no puede depender de
+    # que se acuerde de contarlo.
+    aviso = frase_sin_comprobar(unchecked)
     # Lo que no entra en la nota tampoco entra en el resumen: si no, "lo mas
     # solido" de casi cualquier proyecto popular seria su numero de estrellas.
     dimensions = [(n, s) for n, s in dimensions if n not in HEALTH_INDICATORS]
@@ -208,7 +217,7 @@ def build_analysis_summary(
             api_key=api_key,
         )
         if texto:
-            return texto, "modelo"
+            return texto + aviso, "modelo"
 
     return (
         _analysis_template(
@@ -216,7 +225,8 @@ def build_analysis_summary(
             overall_score=overall_score,
             dimensions=dimensions,
             findings=findings,
-        ),
+        )
+        + aviso,
         "plantilla",
     )
 

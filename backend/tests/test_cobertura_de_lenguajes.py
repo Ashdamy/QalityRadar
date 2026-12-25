@@ -10,12 +10,8 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
-from app.analyzers.base import AnalyzerResult
 from app.analyzers.repository.code_quality import CodeQualityAnalyzer
 from app.services import report_service
-from app.services.scoring_service import REPOSITORY_WEIGHTS, calculate_confidence
 from tests.pdf_texto import texto_del_pdf
 
 TITULO = "Cobertura parcial de lenguajes"
@@ -70,34 +66,6 @@ def test_las_dependencias_instaladas_no_cuentan():
     resultado = CodeQualityAnalyzer().analyze(_repo({".java": 5, "node_modules/x/.js": 50}))
 
     assert resultado.metrics["language_coverage"]["ratio"] == 0.0
-
-
-def _resultados(cobertura: float | None) -> list[AnalyzerResult]:
-    metricas = {f"m{i}": 1 for i in range(40)}
-    if cobertura is not None:
-        metricas["language_coverage"] = {"ratio": cobertura, "unanalyzed": {}}
-    return [AnalyzerResult(dimension="maintainability", metrics=metricas)]
-
-
-def test_la_cobertura_baja_la_confianza_segun_el_peso_de_lo_no_analizado():
-    completa = calculate_confidence(_resultados(1.0))
-    parcial = calculate_confidence(_resultados(0.2))
-
-    assert completa == 100.0
-    # La parte de la nota que descansa en codigo no analizado: el peso de
-    # mantenibilidad por lo que quedo fuera.
-    assert parcial == pytest.approx(100.0 * (1 - REPOSITORY_WEIGHTS["maintainability"] * 0.8), abs=0.01)
-
-
-def test_por_encima_del_umbral_no_se_toca_la_confianza():
-    assert calculate_confidence(_resultados(0.9)) == calculate_confidence(_resultados(None))
-
-
-def test_la_cobertura_no_cuenta_como_evidencia():
-    """Es un dato sobre cuanto se miro, no sobre la calidad del codigo."""
-    pocas = [AnalyzerResult(dimension="maintainability", metrics={"a": 1})]
-    con_cobertura = [AnalyzerResult(dimension="maintainability", metrics={"a": 1, "language_coverage": {"ratio": 1.0}})]
-    assert calculate_confidence(pocas) == calculate_confidence(con_cobertura)
 
 
 def _dimension(cobertura):

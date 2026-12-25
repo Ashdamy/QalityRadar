@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Un secreto corto se puede sacar por fuerza bruta a partir de un solo token
@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     # no esta aqui. En produccion debe apuntar al dominio real, nunca a "*",
     # porque la API responde con credenciales.
     cors_origins: str = "http://localhost:3000"
+
+    # Analisis en marcha o en cola a la vez, sumando todas las cuentas. Cada uno
+    # reserva 512 MB: 6 es para una maquina de 4 GB. Sube con los workers.
+    max_global_concurrent: int = Field(default=6, ge=1)
 
     # Opcional: sin clave, los resumenes se generan con la plantilla de
     # respaldo, que produce un texto correcto con los mismos datos.

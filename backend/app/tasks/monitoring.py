@@ -35,9 +35,12 @@ def check_monitors_task() -> dict:
                 continue
 
             if _encolar(db, monitor):
-                monitor.last_triggered_at = monitor_service.now()
                 disparados += 1
-            db.commit()
+            else:
+                # Se deshace la comprobacion entera. Si se guardara el commit
+                # visto, la siguiente vuelta creeria que ya se analizo y el
+                # cambio se perderia.
+                db.rollback()
         return {"comprobados": comprobados, "disparados": disparados}
     finally:
         db.close()
@@ -52,7 +55,7 @@ def _encolar(db, monitor) -> bool:
         monitor_service.reservar_para_monitor(monitor.user_id, str(analysis_id))
     except Exception:  # noqa: BLE001
         # Sin hueco ahora mismo. No es un error: se reintentara en la
-        # siguiente vuelta, y la marca de cambio ya quedo guardada.
+        # siguiente vuelta.
         return False
 
     analysis = Analysis(
@@ -65,9 +68,13 @@ def _encolar(db, monitor) -> bool:
         triggered_by="monitor",
     )
     db.add(analysis)
-    db.flush()
+    monitor.last_triggered_at = monitor_service.now()
+    repository_id = monitor.repository_id
+    # Antes de encolar: un worker libre la coge al momento, y si la fila no
+    # esta confirmada no la encuentra y el analisis se queda en cola sin nadie.
+    db.commit()
 
-    if monitor.repository_id is not None:
+    if repository_id is not None:
         queue_repository_analysis(str(analysis_id))
     else:
         queue_url_analysis(str(analysis_id))

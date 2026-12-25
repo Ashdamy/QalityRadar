@@ -81,8 +81,11 @@ function Vigilado({
   const nota = monitor.latest_score;
   // El delta se mide contra el primer análisis del histórico que tenemos, que
   // es lo que hace legible si el proyecto va a mejor o a peor.
+  // Sin nota actual no se enseña cambio: sería el de análisis anteriores.
   const delta =
-    historico.length >= 2 ? Math.round(historico[historico.length - 1] - historico[0]) : null;
+    nota !== null && historico.length >= 2
+      ? Math.round(historico[historico.length - 1] - historico[0])
+      : null;
 
   const franja = !monitor.is_active
     ? "border-l-[oklch(0.80_0.14_85)]"
@@ -207,7 +210,8 @@ export default function MonitorsPage() {
           try {
             const linea = await getTimeline(m.repository_id!);
             const notas = linea
-              .filter((e) => e.overall_score !== null)
+              // Sin los que no comprobaron lo mismo: el cambio no sería del proyecto.
+              .filter((e) => e.overall_score !== null && e.comparable !== false)
               .map((e) => e.overall_score as number)
               .reverse();
             return [m.id, notas] as const;
