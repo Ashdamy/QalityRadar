@@ -284,6 +284,29 @@
   display: flex;
   position: relative;
   overflow-x: auto;
+  /* Sin barra: el borde difuminado y las flechas dicen que hay más. */
+  scrollbar-width: none;
+  --antes: 0px;
+  --despues: 0px;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 var(--antes),
+    #000 calc(100% - var(--despues)),
+    transparent
+  );
+}
+
+.hilera::-webkit-scrollbar {
+  display: none;
+}
+
+.masAntes {
+  --antes: 90px;
+}
+
+.masDespues {
+  --despues: 90px;
 }
 
 .hilera li {

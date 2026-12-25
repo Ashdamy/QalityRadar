@@ -88,7 +88,7 @@ export function TextoDeArreglo({ arreglo }: { arreglo: Arreglo }) {
   );
 }
 
-function Flecha({ atras }: { atras?: boolean }) {
+export function Flecha({ atras }: { atras?: boolean }) {
   return (
     <svg
       width="20"
