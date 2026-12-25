@@ -76,6 +76,13 @@ jobs:
       # Se descarga antes para que la bajada no gaste el tiempo limite de las
       # pruebas del sandbox, que levantan este contenedor de verdad.
       - run: docker pull alpine:3.20
+      # La imagen de verdad: sin ella nadie comprobaba que Gitleaks y Semgrep
+      # arrancan sin red, sin escritura y con 512 MB.
+      - run: docker build -t qaliti/analyzer:latest ../analyzer
+      - name: Probar las reglas de Semgrep con sus ejemplos
+        run: |
+          docker run --rm -e PYTHONUTF8=1 -v "$PWD/../analyzer:/repo:ro" qaliti/analyzer:latest \
+            sh /repo/tests/probar_reglas.sh
       # `-rs` lista las que se saltan y por que: una prueba saltada en silencio
       # parece una prueba que pasa.
       - run: pytest -q -rs

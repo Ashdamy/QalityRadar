@@ -531,16 +531,18 @@ def _score_maintainability(m: dict) -> dict:
     return {nombre: puntos for nombre, puntos, _, _ in _partes_de_mantenibilidad(m)}
 
 
+def _hay_sospechas(m: dict) -> bool:
+    return any(
+        m.get(k, 0) for k in ("possible_flaw_count", "dangerous_eval_file_count", "sql_concatenation_file_count")
+    )
+
+
 def _score_security(m: dict) -> float:
     """Seguridad (ISO 25010).
 
     Sub-caracteristicas cubiertas de forma estatica:
     - Confidencialidad: no hay credenciales expuestas.
-    - Integridad: dependencias fijadas, sin ejecucion de codigo dinamico ni
-      SQL construido por concatenacion.
-
-    Nota: es una cobertura parcial hasta que Gitleaks y Semgrep entren en el
-    sandbox; por eso el techo alcanzable aqui refleja solo lo comprobado.
+    - Integridad: dependencias fijadas y sin fallos de seguridad en el codigo.
     """
     if m.get("code_files_scanned", 0) == 0:
         return {}
@@ -560,9 +562,17 @@ def _score_security(m: dict) -> float:
     # Quien no usa codigo de terceros no tiene nada que auditar ni que bloquear.
     # Es una comprobacion, no una suposicion: ver `sin_dependencias.py`.
     sin_dependencias = m.get("has_no_dependencies", False)
+    # Con Semgrep, 24 puntos: todos si no hay nada, la mitad si solo hay
+    # sospechas y ninguno si hay un fallo confirmado. Sin el (no corrio, o es un
+    # analisis anterior) se puntua por texto, como siempre.
+    if m.get("code_patterns_status") == "ok":
+        codigo = 0.0 if m.get("confirmed_flaw_count", 0) else 12.0 if _hay_sospechas(m) else 24.0
+    else:
+        codigo = _award(m.get("dangerous_eval_file_count", 0) == 0, 12) + _award(
+            m.get("sql_concatenation_file_count", 0) == 0, 12
+        )
     integridad = (
-        _award(m.get("dangerous_eval_file_count", 0) == 0, 12)
-        + _award(m.get("sql_concatenation_file_count", 0) == 0, 12)
+        codigo
         + _award(m.get("has_dependency_lockfile", False) or sin_dependencias, 8)
         + _award(
             sin_dependencias

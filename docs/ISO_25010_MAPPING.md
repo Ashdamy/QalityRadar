@@ -201,14 +201,17 @@ En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar
 | | Sin credenciales escritas en el código | 10 |
 | | `.gitignore` protege los `.env` | 6 |
 | | Gitleaks no encuentra secretos (solo si llegó a ejecutarse) | 20 |
-| **Integridad** (50) | Sin ejecución de código dinámico (`eval`, `exec`) | 12 |
-| | Sin SQL construido por concatenación | 12 |
+| **Integridad** (50) | Sin fallos de seguridad en el código, buscados con Semgrep: ninguno → 24, solo sospechas → 12, alguno confirmado → 0 | 24 |
 | | Dependencias fijadas con lockfile, o sin dependencias | 8 |
 | | Ninguna dependencia de producción con vulnerabilidad media o alta en OSV (solo si se consultó), o sin dependencias | 18 |
 | **No repudio**, **Responsabilidad**, **Autenticidad** | — | *sin medir* |
 | **Resistencia** (nueva en 2023) | — | *sin medir* en el repositorio |
 
 Lo que un escáner no llega a ejecutar no acredita nada: si Gitleaks falla o la consulta a OSV no responde, esos puntos no se dan. La versión de cada dependencia se toma del fichero de bloqueo (npm, Yarn, pnpm, Bun, Poetry, uv, PDM y Pipenv), en cualquier carpeta; si no se conoce la de al menos la mitad, tampoco se dan. Las herramientas de desarrollo vulnerables se avisan, pero no restan. La **resistencia** sí se mide en el modo URL, sobre la aplicación desplegada.
+
+**Fallos en el código.** Las reglas son propias (`analyzer/reglas`): Python, JavaScript y TypeScript, PHP, Java y Go. Un fallo está **confirmado** cuando se siguió el dato desde la petición hasta el punto peligroso, dentro de un mismo archivo. Los de inyección SQL, ejecución de comandos o de código y deserialización son **críticos**; los demás confirmados, **altos**. Todo lo que no se pudo seguir es una sospecha: avisa, pero no limita la nota. Las pruebas, los ejemplos y la documentación no cuentan.
+
+*Limitaciones declaradas:* no se siguen datos entre archivos, y una validación escrita a mano antes del punto peligroso no se reconoce. Si Semgrep no llega a ejecutarse se puntúa buscando `eval` y SQL concatenado en el texto (12 puntos cada uno), el informe lo dice, y esa nota no se compara con una que sí lo tuvo.
 
 ## Flexibilidad (antes portabilidad, peso 11,8%)
 
@@ -255,7 +258,7 @@ El spec pide que *"los riesgos críticos bloqueen puntuaciones altas"*. Implemen
 | Alta | 70/100 |
 | Media o inferior | Sin techo |
 
-Un proyecto con credenciales expuestas no puede sacar buena nota por muy bien documentado que esté.
+Un proyecto con credenciales expuestas no puede sacar buena nota por muy bien documentado que esté. Tampoco uno que permita ejecutar comandos desde un formulario.
 
 ## Cómo se combina todo
 

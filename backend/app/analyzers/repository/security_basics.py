@@ -7,9 +7,8 @@ Sub-caracteristicas de "Security" en ISO/IEC 25010:
 - Autenticidad y responsabilidad: se detectan patrones de codigo peligrosos
   que permiten ejecutar contenido no confiable.
 
-Esto NO sustituye a Gitleaks ni a Semgrep, que llegan en la Semana 2B con el
-sandbox. Cubre lo evidente para que la dimension deje de valer cero mientras
-tanto, y es deliberadamente conservador: prefiere no avisar antes que llenar
+Esto NO sustituye a Gitleaks ni a Semgrep (`secrets_scan` y `code_patterns`).
+Cubre lo evidente cuando el sandbox no esta disponible, y es deliberadamente conservador: prefiere no avisar antes que llenar
 el informe de falsos positivos.
 """
 

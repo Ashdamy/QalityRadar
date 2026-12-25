@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.analyzers.repository.code_patterns import GRUPOS, _hallazgo
 from app.analyzers.repository.dependencies import DependenciesAnalyzer
 from app.analyzers.repository.documentation import DocumentationAnalyzer
 from app.analyzers.repository.portability import PortabilityAnalyzer
@@ -31,6 +32,8 @@ from app.utils.texto import sin_tildes
 
 ANALIZADORES = Path(__file__).parent.parent / "app" / "analyzers"
 DE_URL = (SecurityHeadersAnalyzer, PerformanceAnalyzer, AccessibilityAnalyzer, UsabilityAnalyzer, CompatibilityAnalyzer)
+
+_SITIO = {"donde": "a.js:1", "cwe": None, "mensaje": ""}
 
 # Una pagina como example.com: correcta, pero sin casi nada de lo recomendado.
 PAGINA = (
@@ -87,10 +90,14 @@ def _titulos(carpeta: str) -> list[str]:
             titulo = next(k.value for k in nodo.keywords if k.arg == "title")
             if isinstance(titulo, ast.Constant):
                 titulos.append(titulo.value)
-            else:
+            elif isinstance(titulo, ast.JoinedStr):
                 titulos.append("".join(
                     str(p.value) if isinstance(p, ast.Constant) else "3" for p in titulo.values
                 ))
+            else:
+                # Los de Semgrep salen de una tabla, no de un texto escrito aqui.
+                assert archivo.name == "code_patterns.py", f"titulo que no se sabe leer en {archivo.name}"
+                titulos += [_hallazgo(g, s, [_SITIO]).title for g in GRUPOS for s in ("critical", "high", "medium", "low")]
     return titulos
 
 

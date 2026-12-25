@@ -11,7 +11,11 @@ RUN apt-get update \
  && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir semgrep==1.95.0
+RUN pip install --no-cache-dir semgrep==1.190.0
+
+# Reglas propias. Las del registro de Semgrep no se pueden usar en un servicio
+# como este, y el contenedor corre sin red para bajarlas.
+COPY reglas/ /opt/reglas/
 
 # Semgrep escribe configuracion y cache en $HOME al arrancar. El contenedor
 # corre como `nobody`, cuyo home (/nonexistent) no existe ni es escribible, y

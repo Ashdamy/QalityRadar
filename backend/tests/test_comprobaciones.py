@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import delete
 
 from app.analyzers.base import AnalyzerResult
-from app.analyzers.repository import secrets_scan
+from app.analyzers.repository import code_patterns, secrets_scan
 from app.analyzers.repository.code_quality import CodeQualityAnalyzer
 from app.analyzers.repository.secrets_scan import SecretsScanAnalyzer
 from app.core.database import SessionLocal
@@ -33,11 +33,12 @@ from app.services.report_service import build_analysis_report, veredicto_de
 from app.utils.sandbox import SandboxResult
 from tests.pdf_texto import texto_del_pdf
 
+_SEMGREP_LIMPIO = '{"results": [], "paths": {"scanned": ["/repo/app.py"]}}'
 _LEAK = '[{"RuleID": "aws", "Description": "clave de AWS", "File": "/repo/src/a.py", "StartLine": 3}]'
 
 
 def _resultados(repo_dir, monkeypatch, gitleaks="[]", codigo=0, osv="ok"):
-    """Los analizadores de verdad, salvo Gitleaks y la consulta a OSV."""
+    """Los analizadores de verdad, salvo Gitleaks, Semgrep y la consulta a OSV."""
     monkeypatch.setattr(
         secrets_scan, "run_in_sandbox",
         lambda *a, **k: SandboxResult(stdout=gitleaks, stderr="", exit_code=codigo, timed_out=False),
@@ -45,6 +46,10 @@ def _resultados(repo_dir, monkeypatch, gitleaks="[]", codigo=0, osv="ok"):
     monkeypatch.setattr(
         "app.analyzers.repository.dependencies._query_osv",
         lambda paquetes: ([], osv),
+    )
+    monkeypatch.setattr(
+        code_patterns, "run_in_sandbox",
+        lambda *a, **k: SandboxResult(stdout=_SEMGREP_LIMPIO, stderr="", exit_code=0, timed_out=False),
     )
     return analysis_service._analizar_lo_que_se_pueda(repo_dir, analysis_service.ANALYZERS)
 

@@ -19,6 +19,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from app.analyzers.repository.code_patterns import GRUPOS
 from app.services.scoring_service import score_dimension, score_url_dimension
 from app.services.medicion_navegador_service import PREFIJO_HALLAZGO as PREFIJO_AXE
 from app.utils.texto import sin_tildes
@@ -44,6 +45,11 @@ class Regla:
     cuidado: str | None = None
     # Titulo cuando varios hallazgos se arreglan (y puntuan) juntos.
     agrupado: str | None = None
+
+
+_TITULOS_DE_FALLOS = "|".join(re.escape(sin_tildes(t)) for t, _, _ in GRUPOS.values())
+_FALLOS_CONFIRMADOS = rf"^(?:{_TITULOS_DE_FALLOS})$"
+_FALLOS_POSIBLES = rf"(?i)^Posible: (?:{_TITULOS_DE_FALLOS})$"
 
 
 def _axe_resuelto(m: dict) -> dict:
@@ -190,6 +196,11 @@ REGLAS_REPOSITORIO: tuple[Regla, ...] = (
           {"hardcoded_secret_file_count": 0}),
     Regla("gitignore-env", r"gitignore no protege", "security", {"gitignore_covers_env": True},
           codigo="# .gitignore\n.env\n.env.*\n!.env.example"),
+    # Los dos juntos: con un fallo confirmado sin arreglar, la sospecha no suma.
+    Regla("fallos-de-codigo", _FALLOS_CONFIRMADOS, "security", {"confirmed_flaw_count": 0},
+          agrupado="Fallos de seguridad confirmados en el código"),
+    Regla("posibles-fallos", _FALLOS_POSIBLES, "security", {"possible_flaw_count": 0},
+          agrupado="Posibles fallos de seguridad en el código"),
     Regla("eval", r"^Se ejecuta codigo dinamico", "security", {"dangerous_eval_file_count": 0}),
     Regla("sql", r"^Posible SQL construido", "security", {"sql_concatenation_file_count": 0}),
     Regla("vulnerabilidades", r"^Dependencia vulnerable|dependencias vulnerables mas$", "security",
