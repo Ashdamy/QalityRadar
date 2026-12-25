@@ -62,22 +62,6 @@ function Desglose({ subs }: { subs: Subcaracteristica[] }) {
 }
 
 /**
- * De dónde sale la nota de una característica: su desglose por
- * subcaracterística. Los análisis antiguos no lo traen y enseñan solo la nota.
- */
-export function Caracteristica({ dimension }: { dimension: AnalysisDimension }) {
-  const subs = dimension.subcharacteristics ?? [];
-  return (
-    <section aria-label="De dónde sale la nota">
-      <h3 className="text-[15px] font-semibold">
-        {dimensionLabel(dimension.name)}: {Math.round(dimension.score)} de 100
-      </h3>
-      {subs.length > 0 && <Desglose subs={subs} />}
-    </section>
-  );
-}
-
-/**
  * Indicadores que se calculan pero no son ISO ni entran en la nota (hoy, la
  * actividad del proyecto). Van aparte del radar y de la lista para que nadie
  * los tome por calidad.

@@ -40,3 +40,14 @@ export const SEVERIDAD: Record<AnalysisFinding["severity"], { gravedad: string; 
   low: { gravedad: "Baja", color: "#a9b8d3" },
   info: { gravedad: "Informativa", color: "#a9b8d3" },
 };
+
+/** La gravedad de un problema, para decirla delante de dónde está. */
+export const GRAVEDAD: Record<AnalysisFinding["severity"], string> = {
+  critical: "Crítico",
+  high: "Grave",
+  medium: "Medio",
+  low: "Leve",
+  info: "Informativo",
+};
+
+export const unDecimal = new Intl.NumberFormat("es", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
