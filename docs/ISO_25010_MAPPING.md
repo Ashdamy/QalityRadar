@@ -302,13 +302,13 @@ Encima de la nota, cada análisis terminado (repositorio, URL o combinado) lleva
 | Nivel | Condición |
 |---|---|
 | **No apto** | nota global < 40, o al menos un hallazgo **crítico** |
-| **Apto condicionado** | nota entre 40 y 59, o al menos un hallazgo **alto** |
-| **Apto** | nota ≥ 60 y ningún hallazgo alto ni crítico |
+| **Apto condicionado** | nota entre 40 y 59, o al menos un hallazgo **grave** |
+| **Apto** | nota ≥ 60 y ningún hallazgo grave ni crítico |
 | **No evaluable** | el análisis terminó sin nota: no hay código en los lenguajes que se reconocen, y no hay ningún hallazgo crítico |
 
 Si se cumplen varias condiciones gana la más grave. El veredicto se marca **provisional** cuando la confianza es menor del 50 % o el análisis lleva el aviso de *Cobertura parcial de lenguajes*: con tanto sin mirar, no se puede afirmar con la misma seguridad.
 
-Cada veredicto lista sus motivos en frases cortas ("Hay 1 hallazgo alto en Seguridad") y lleva siempre el texto fijo: *Indicador interno basado en ISO/IEC 25010. No constituye una certificación oficial.* Aparece en la interfaz, en el informe compartido y en la primera página del PDF.
+Cada veredicto lista sus motivos en frases cortas ("Hay 1 hallazgo grave en Seguridad") y lleva siempre el texto fijo: *Indicador interno basado en ISO/IEC 25010. No constituye una certificación oficial.* Aparece en la interfaz, en el informe compartido y en la primera página del PDF.
 
 ### Confianza y comprobaciones pendientes
 

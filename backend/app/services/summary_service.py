@@ -174,9 +174,9 @@ DIMENSION_LABELS = {clave: etiqueta.lower() for clave, etiqueta in iso25010.DIME
 
 SEVERITY_LABELS = {
     "critical": "criticos",
-    "high": "altos",
+    "high": "graves",
     "medium": "medios",
-    "low": "bajos",
+    "low": "leves",
     "info": "informativos",
 }
 
@@ -260,7 +260,7 @@ def _analysis_template(
     graves = [t for s, t in findings if s in ("critical", "high")]
     if graves:
         partes.append(
-            f"Hay {len(graves)} hallazgo(s) de gravedad alta o crítica. "
+            f"Hay {len(graves)} hallazgo(s) graves o críticos. "
             f"El primero a resolver: {graves[0].rstrip('.')}."
         )
     elif findings:
