@@ -9,8 +9,10 @@ export interface Pin {
   id: string;
   titulo: string;
   color: string;
-  // Nulo si no se puede calcular cuánto suma.
+  // Lo que sube la nota ahora. Nulo si no se puede calcular.
   puntos: number | null;
+  // Lo que la subía al empezar: fija su sitio, para que no baile al simular.
+  alEmpezar: number;
   // Arreglado en la simulación.
   hecho: boolean;
 }
@@ -43,7 +45,7 @@ interface Sitio {
 
 /** Los pines que caben en la placa, con el elegido siempre entre ellos. */
 function clavados(placa: Placa, y: number, elegido: string | null): { pin: Pin; sitio: Sitio }[] {
-  const orden = [...placa.pines].sort((a, b) => (b.puntos ?? 0) - (a.puntos ?? 0));
+  const orden = [...placa.pines].sort((a, b) => b.alEmpezar - a.alEmpezar);
   const caben = orden.slice(0, ANGULOS.length);
   const fuera = orden.slice(ANGULOS.length).find((p) => p.id === elegido);
   if (fuera) caben[ANGULOS.length - 1] = fuera;

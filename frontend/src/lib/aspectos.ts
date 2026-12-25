@@ -4,6 +4,9 @@
  * explicación.
  */
 
+import type { Arreglo } from "@/lib/api";
+import { splitDimensionName } from "@/lib/dimensiones";
+
 interface Aspecto {
   // Qué se mira.
   que: string;
@@ -20,7 +23,7 @@ const CON_PERSONAS = "Solo se sabe viendo a personas usarla.";
 const ASPECTOS: Record<string, Aspecto> = {
   Modularidad: {
     que: "Si el código está repartido en partes de tamaño razonable.",
-    logro: "Los módulos están bien repartidos",
+    logro: "Los archivos y las funciones tienen un tamaño razonable",
   },
   Analizabilidad: {
     que: "Si el código se lee y se entiende con facilidad.",
@@ -28,11 +31,11 @@ const ASPECTOS: Record<string, Aspecto> = {
   },
   Modificabilidad: {
     que: "Si se puede cambiar una parte sin romper las demás.",
-    logro: "El código es fácil de cambiar",
+    logro: "Tiene las herramientas para cambiar el código con orden",
   },
   "Capacidad de prueba": {
     que: "Si el código está preparado para probarse.",
-    logro: "El código se puede probar con facilidad",
+    logro: "Tiene muchas pruebas para su tamaño",
   },
   Reusabilidad: {
     que: "Si sus piezas sirven en otros proyectos.",
@@ -44,7 +47,7 @@ const ASPECTOS: Record<string, Aspecto> = {
   },
   "Completitud funcional": {
     que: "Si quedan funciones sin implementar o tareas pendientes en el código.",
-    logro: "No hay partes a medio terminar",
+    logro: "No hay funciones sin implementar",
   },
   "Gobernanza del proyecto": {
     que: "Si tiene licencia, guía para colaborar y documentación técnica.",
@@ -69,7 +72,7 @@ const ASPECTOS: Record<string, Aspecto> = {
   Disponibilidad: { que: "Si está en pie cuando se necesita.", porque: EN_MARCHA },
   Confidencialidad: {
     que: "Si protege los datos y las claves.",
-    logro: "No hay contraseñas ni claves a la vista",
+    logro: "No encontramos contraseñas ni claves a la vista",
   },
   Integridad: {
     que: "Si resiste que alguien cambie lo que no debe.",
@@ -137,9 +140,65 @@ const DEJA_EN_EL_AIRE: Record<string, string[]> = {
   secrets_scan: ["Confidencialidad"],
   code_patterns: ["Integridad"],
   dependencies: ["Integridad"],
+  third_party_code: ["Integridad"],
   portability: ["Instalabilidad", "Adaptabilidad"],
 };
 
 export function aspectosAfectados(comprobacion: string): string[] {
   return DEJA_EN_EL_AIRE[comprobacion.replace("codigo:", "")] ?? [];
+}
+
+// De qué parte habla cada problema del código, sume o no puntos. Son los `id`
+// de las reglas de `arreglos.py`.
+const HABLA_DE: Record<string, string[]> = {
+  secretos: ["Confidencialidad"],
+  "secretos-de-prueba": ["Confidencialidad"],
+  "archivos-de-credenciales": ["Confidencialidad"],
+  credenciales: ["Confidencialidad"],
+  "gitignore-env": ["Confidencialidad"],
+  "fallos-de-codigo": ["Integridad"],
+  "posibles-fallos": ["Integridad"],
+  eval: ["Integridad"],
+  sql: ["Integridad"],
+  vulnerabilidades: ["Integridad"],
+  "vulnerabilidades-de-desarrollo": ["Integridad"],
+  "sin-fijar": ["Integridad"],
+  lockfile: ["Integridad", "Instalabilidad"],
+  "sin-tests": ["Ausencia de fallos", "Capacidad de prueba"],
+  "pocos-tests": ["Ausencia de fallos", "Capacidad de prueba"],
+  "errores-en-silencio": ["Tolerancia a fallos"],
+  "except-sin-tipo": ["Tolerancia a fallos"],
+  "sin-manejo-de-errores": ["Tolerancia a fallos"],
+  "sin-registro": ["Recuperabilidad"],
+  "cobertura-parcial": ["Analizabilidad", "Modificabilidad"],
+  "funciones-largas": ["Modularidad"],
+  "archivo-grande": ["Modularidad"],
+  "media-de-archivos": ["Modularidad"],
+  anidamiento: ["Analizabilidad"],
+  comentarios: ["Analizabilidad"],
+  duplicados: ["Modificabilidad"],
+  gitignore: ["Modificabilidad"],
+  linter: ["Modificabilidad"],
+  "rutas-absolutas": ["Adaptabilidad"],
+  contenedor: ["Instalabilidad"],
+  "sin-ci": ["Automatización (CI/CD)"],
+  "ci-sin-tests": ["Automatización (CI/CD)"],
+  "sin-readme": ["Pertinencia funcional"],
+  "readme-breve": ["Pertinencia funcional"],
+  licencia: ["Gobernanza del proyecto"],
+  pendientes: ["Completitud funcional"],
+  "sin-implementar": ["Completitud funcional"],
+};
+
+/**
+ * Los problemas que hablan de una parte, para no felicitar por algo que un pin
+ * desmiente. De uno que no esté en la lista no se sabe: en el código se cuenta
+ * en todas las partes de su característica.
+ */
+export function problemasDe(parte: string, caracteristica: string, arreglos: Arreglo[]): Arreglo[] {
+  return arreglos.filter((a) => {
+    const partes = HABLA_DE[a.id.replace("codigo:", "")];
+    if (partes) return partes.includes(parte);
+    return a.dimension === caracteristica && splitDimensionName(a.id).origin !== "produccion";
+  });
 }
