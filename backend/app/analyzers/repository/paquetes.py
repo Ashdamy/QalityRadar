@@ -17,7 +17,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from app.analyzers.base import archivos_del_repositorio, leer_texto
-from app.analyzers.repository.rutas import DIRECTORIOS_DE_EJEMPLO, DIRECTORIOS_DE_PRUEBA
+from app.analyzers.repository.rutas import DIRECTORIOS_DE_EJEMPLO, DIRECTORIOS_DE_PRUEBA, es_archivo_de_prueba
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 from app.analyzers.repository.tipo_de_proyecto import declara_lo_que_instala
 
@@ -343,13 +343,47 @@ def _normalizado(nombre: str) -> str:
 
 
 def _de_requirements(ruta: str, path: Path, archivos: dict[str, Path]) -> list[Paquete]:
+    dev = _REQUISITOS_DE_DESARROLLO.search(PurePosixPath(ruta).name) is not None
+    leidos = [p for p in (_de_requisito(linea, dev=dev, archivo=ruta) for linea in _lineas(leer_texto(path))) if p]
+    if dev or "/" in ruta or not declara_lo_que_instala(path.parent):
+        return leidos
     # Lo que instala quien usa una libreria va en su `pyproject.toml` o su
-    # `setup.py`; el `requirements.txt` es para quien la programa.
-    dev = _REQUISITOS_DE_DESARROLLO.search(PurePosixPath(ruta).name) is not None or (
-        "/" not in ruta and declara_lo_que_instala(path.parent)
-    )
-    paquetes = [_de_requisito(linea, dev=dev, archivo=ruta) for linea in _lineas(leer_texto(path))]
-    return [p for p in paquetes if p]
+    # `setup.py`; el `requirements.txt` es para quien la programa. Salvo lo que
+    # el codigo usa y el paquete no declara: eso si llega a quien lo instala.
+    declarado = _normalizado(" ".join(leer_texto(archivos[n]) for n in _DECLARAN if n in archivos))
+    usado = _importado(archivos)
+
+    def se_declara(p: Paquete) -> bool:
+        return re.search(rf"(?<![a-z0-9-]){re.escape(_normalizado(p.name))}(?![a-z0-9-])", declarado) is not None
+
+    return [replace(p, dev=_modulo(p.name) not in usado or se_declara(p)) for p in leidos]
+
+
+_DECLARAN = ("pyproject.toml", "setup.py", "setup.cfg")
+_IMPORTA = re.compile(r"^[ \t]*(?:from[ \t]+(\w+)|import[ \t]+([\w., \t]+))", re.MULTILINE)
+# Los que se instalan con un nombre y se importan con otro.
+_MODULOS = {
+    "pyyaml": "yaml", "pillow": "pil", "beautifulsoup4": "bs4", "scikit-learn": "sklearn", "pyjwt": "jwt",
+    "python-jose": "jose", "pycryptodome": "crypto", "opencv-python": "cv2", "python-dateutil": "dateutil",
+    "djangorestframework": "rest_framework", "psycopg2-binary": "psycopg2", "mysqlclient": "mysqldb",
+    "python-multipart": "multipart", "protobuf": "google",
+}
+
+
+def _modulo(paquete: str) -> str:
+    nombre = _normalizado(paquete)
+    return _MODULOS.get(nombre, nombre.replace("-", "_"))
+
+
+def _importado(archivos: dict[str, Path]) -> set[str]:
+    """Los modulos que carga el codigo, sin contar las pruebas."""
+    modulos: set[str] = set()
+    for ruta, path in archivos.items():
+        if path.suffix != ".py" or path.name in ("setup.py", "noxfile.py") or es_archivo_de_prueba(ruta):
+            continue
+        for desde, lista in _IMPORTA.findall(leer_texto(path)):
+            modulos.update([desde] if desde else (m.strip().split(".")[0].split(" ")[0] for m in lista.split(",")))
+    return {m.lower() for m in modulos if m}
 
 
 def _de_requisito(linea: str, *, dev: bool, archivo: str) -> Paquete | None:

@@ -11,6 +11,8 @@ de forma estatica:
 
 import ast
 import re
+from bisect import bisect_left
+from collections.abc import Iterator
 from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, leer_texto
@@ -27,13 +29,14 @@ _STUB = re.compile(
     r"|\b(todo|unimplemented)!\(|panic\(\"not implemented",
     re.IGNORECASE,
 )
-_CLASE = re.compile(r"\b(abstract\s+)?class\s+(\w+)(?:[^{\n]*?\bextends\s+([\w.]+))?")
-# Cadenas y comentarios, en ese orden: un `//` dentro de una URL no es un
-# comentario, y un TODO dentro de una cadena no es trabajo pendiente.
-_TROZOS = re.compile(
-    r"""(?P<cadena>\"\"\"[\s\S]*?\"\"\"|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"""
-    r"""|(?P<comentario>//[^\n]*|/\*[\s\S]*?\*/|\#[^\n]*)"""
-)
+_CLASE = re.compile(r"\b(abstract\s+)?class\s+(\w+)(?:[^{\n]{0,200}?\bextends\s+([\w.]+))?")
+# Lo que puede empezar una cadena, un comentario o un bloque.
+_ABRE = re.compile(r"\"\"\"|\'\'\'|[\"\'`#{}]|//|/\*")
+# Lo de dentro de una cadena, sin su cierre. La de comillas simples o dobles no
+# salta de linea.
+_DENTRO = {
+    '"': re.compile(r'(?:\\.|[^"\\\n])*'), "'": re.compile(r"(?:\\.|[^'\\\n])*"), "`": re.compile(r"(?:\\.|[^`\\])*"),
+}
 
 API_DOC_FILES = ("openapi.json", "openapi.yaml", "openapi.yml", "swagger.json", "swagger.yaml", "api.md")
 EXAMPLE_DIRS = ("examples", "example", "samples", "demo", "demos")
@@ -78,27 +81,64 @@ def _stubs_de_python(text: str) -> tuple[list[str | None], set[str]]:
     return stubs, bases
 
 
-_ABRE_CLASE = re.compile(r"[^{};]*\{")
-_TROZOS_Y_LLAVES = re.compile(_TROZOS.pattern + r"|(?P<llave>[{}])")
+def _trozos(text: str) -> Iterator[tuple[str, int, int]]:
+    """Los comentarios y las llaves del codigo, saltando las cadenas.
+
+    Un `//` dentro de una URL no es un comentario, y un TODO dentro de una
+    cadena no es trabajo pendiente. Va hacia delante y nunca dos veces por el
+    mismo sitio: con una sola expresion regular, un archivo lleno de comillas
+    sin cerrar tardaba medio minuto.
+    """
+    fin = len(text)
+    # Hasta donde se sabe ya que esa comilla no se cierra.
+    sin_cierre: dict[str, int] = {}
+    m = _ABRE.search(text)
+    while m:
+        que, desde = m[0], m.start()
+        sigue = m.end()
+        if que in "{}":
+            yield que, desde, sigue
+        elif que in ("#", "//"):
+            sigue = text.find("\n", desde)
+            sigue = fin if sigue == -1 else sigue
+            yield "comentario", desde, sigue
+        elif que in ('"""', "'''", "/*"):
+            cierre = "*/" if que == "/*" else que
+            donde = -1 if desde < sin_cierre.get(que, 0) else text.find(cierre, sigue)
+            if donde != -1:
+                sigue = donde + len(cierre)
+                if que == "/*":
+                    yield "comentario", desde, sigue
+            else:
+                sin_cierre[que] = fin
+                # `"""` sin cerrar es una cadena vacia y una comilla suelta.
+                sigue = desde + (1 if que == "/*" else 2)
+        elif desde >= sin_cierre.get(que, 0):
+            dentro = _DENTRO[que].match(text, sigue).end()
+            if dentro < fin and text[dentro] == que:
+                sigue = dentro + 1
+            else:
+                sin_cierre[que] = dentro
+        m = _ABRE.search(text, sigue)
 
 
-def _cierres(text: str) -> dict[int, int]:
-    """Donde se cierra cada llave, en una sola pasada."""
+def _ambitos(text: str, clases: list[re.Match], trozos: list[tuple[str, int, int]]) -> list[tuple[re.Match, int]]:
+    """Cada clase con su final. En un lenguaje sin llaves, el del archivo."""
     abiertas: list[int] = []
     cierres: dict[int, int] = {}
-    for m in _TROZOS_Y_LLAVES.finditer(text):
-        if m["llave"] == "{":
-            abiertas.append(m.start())
-        elif m["llave"] and abiertas:
-            cierres[abiertas.pop()] = m.end()
-    return cierres
-
-
-def _ambitos(text: str, clases: list[re.Match]) -> list[tuple[re.Match, int]]:
-    """Cada clase con su final. En un lenguaje sin llaves, el del archivo."""
-    cierres = _cierres(text)
-    abre = ((c, _ABRE_CLASE.match(text, c.end())) for c in clases)
-    return [(c, cierres.get(a.end() - 1, len(text)) if a else len(text)) for c, a in abre]
+    for que, desde, hasta in trozos:
+        if que == "{":
+            abiertas.append(desde)
+        elif que == "}" and abiertas:
+            cierres[abiertas.pop()] = hasta
+    # La primera llave o punto y coma tras el nombre: si es `{`, abre la clase.
+    signos = [m.start() for m in re.finditer(r"[{};]", text)]
+    ambitos = []
+    for c in clases:
+        i = bisect_left(signos, c.end())
+        abre = signos[i] if i < len(signos) and text[signos[i]] == "{" else -1
+        ambitos.append((c, cierres.get(abre, len(text))))
+    return ambitos
 
 
 def _stubs_de_otros(text: str) -> tuple[list[str | None], set[str]]:
@@ -106,20 +146,31 @@ def _stubs_de_otros(text: str) -> tuple[list[str | None], set[str]]:
     bases = {c[3].split(".")[-1] for c in clases if c[3]}
     if _STUB.search(text) is None:
         return [], bases
-    ambitos = _ambitos(text, clases)
-    comentarios = [m.span() for m in _TROZOS.finditer(text) if m.lastgroup == "comentario"]
+    trozos = list(_trozos(text))
+    ambitos = _ambitos(text, clases, trozos)
+    comentarios = [(desde, hasta) for que, desde, hasta in trozos if que == "comentario"]
     stubs: list[str | None] = []
+    dentro: list[tuple[re.Match, int]] = []
+    c = a = 0
     for m in _STUB.finditer(text):
-        if any(a <= m.start() < b for a, b in comentarios):
+        while a < len(comentarios) and comentarios[a][1] <= m.start():
+            a += 1
+        if a < len(comentarios) and comentarios[a][0] <= m.start():
             continue
-        dentro = next((c for c, fin in reversed(ambitos) if c.start() < m.start() < fin), None)
-        if dentro is None or not dentro[1]:  # en una clase abstracta es lo normal
-            stubs.append(dentro[2] if dentro else None)
+        # La clase mas interior que sigue abierta en este punto.
+        while c < len(ambitos) and ambitos[c][0].start() < m.start():
+            dentro.append(ambitos[c])
+            c += 1
+        while dentro and dentro[-1][1] <= m.start():
+            dentro.pop()
+        clase = dentro[-1][0] if dentro else None
+        if clase is None or not clase[1]:  # en una clase abstracta es lo normal
+            stubs.append(clase[2] if clase else None)
     return stubs, bases
 
 
 def _pendientes(text: str, es_python: bool) -> int:
-    comentarios = (m["comentario"] for m in _TROZOS.finditer(text) if m["comentario"])
+    comentarios = (text[desde:hasta] for que, desde, hasta in _trozos(text) if que == "comentario")
     # En Python `//` es una division.
     return sum(len(_PENDING_MARKER.findall(c)) for c in comentarios if not (es_python and c.startswith("/")))
 

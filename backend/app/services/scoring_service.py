@@ -373,7 +373,7 @@ def _tiered(value: float, tiers: list[tuple[float, float]]) -> float:
 
 # Con que reglas se puso la nota. Se guarda con cada analisis, porque dos notas
 # de metodos distintos no se pueden comparar. Sube al cambiar una rubrica.
-METODO = 2
+METODO = 3
 
 Criterio = tuple[float, float]
 _NO_APLICA: Criterio = (0.0, 0.0)

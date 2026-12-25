@@ -153,9 +153,18 @@ def _es_fijo(node: ast.AST) -> bool:
 COMMITTED_SECRET_FILES = (".env", ".env.local", ".env.production", "credentials.json", "id_rsa")
 
 
-_VALOR_SECRETO = re.compile(
-    r"^\s*(?:export\s+)?\w*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE|ACCESS_KEY|DSN)\w*\s*=[ \t]*(.*)$",
-    re.IGNORECASE | re.MULTILINE,
+_ASIGNACION = re.compile(r"^\s*(?:export\s+)?([\w.\-]+)\s*=[ \t]*(.*)$", re.MULTILINE)
+_NOMBRE_SECRETO = re.compile(r"SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE|ACCESS_KEY|DSN", re.IGNORECASE)
+# Las palabras del nombre: `DB_PASS` y `dbPass` son lo mismo, y `PASSPORT_ID` no.
+_PALABRAS = re.compile(r"[A-ZÑ]+(?![a-zñ])|[A-ZÑ]?[a-zñ]+")
+_DE_CLAVE = {"pass", "pwd", "pw", "passphrase", "contrasena", "contraseña", "clave"}
+# Estas tambien nombran cosas que no son secretas (`CACHE_KEY=usuarios`): solo
+# cuentan si el valor parece generado al azar.
+_QUIZA_DE_CLAVE = {"key", "auth", "credential", "credentials", "salt", "cookie", "webhook", "signature"}
+_PUBLICAS = {"public", "publishable", "site", "pub"}
+# Con estos comienzos es una clave se llame como se llame la variable.
+_CLAVE_CONOCIDA = re.compile(
+    r"(?:sk|rk)_live_|gh[pousr]_\w{20}|github_pat_|glpat-|AKIA[0-9A-Z]{16}|xox[abprs]-|SG\.[\w-]{16}|sk-[\w-]{20}|-----BEGIN"
 )
 # El valor entero tiene que ser de relleno: que contenga `change` no basta.
 _VALOR_DE_RELLENO = re.compile(
@@ -175,14 +184,38 @@ def _valor(texto: str) -> str:
     return entre_comillas[2].strip() if entre_comillas else re.split(r"(?:^|\s)#", texto)[0].strip()
 
 
+def _parece_al_azar(valor: str) -> bool:
+    """`q83vEjRWeJAS` si; `usuarios-2024`, una ruta o una direccion, no."""
+    if len(valor) < 12 or valor.startswith(("/", ".", "~")) or "://" in valor or re.search(r"\s", valor):
+        return False
+    return any(
+        re.search(r"[0-9]", trozo) and re.search(r"[A-Za-z]", trozo)
+        for trozo in re.findall(r"[A-Za-z0-9]{6,}", valor.removeprefix("base64:"))
+    )
+
+
+def _es_secreto(nombre: str, valor: str) -> bool:
+    """Si esa linea de un `.env` filtra algo, por el nombre y por el valor."""
+    if _CLAVE_CONOCIDA.match(valor):
+        return True
+    if _VALOR_DE_RELLENO.fullmatch(valor):
+        return False
+    palabras = [p.lower() for p in _PALABRAS.findall(nombre)]
+    # `PWD` a secas es la carpeta en la que se esta.
+    if _NOMBRE_SECRETO.search(nombre) or (_DE_CLAVE.intersection(palabras) and palabras != ["pwd"]):
+        return True
+    return bool(_QUIZA_DE_CLAVE.intersection(palabras)) and not _PUBLICAS.intersection(palabras) and _parece_al_azar(valor)
+
+
 def _con_valores_reales(repo_dir: Path, nombres: list[str]) -> bool:
     """False solo si son `.env` y ninguna clave tiene un valor que parezca real."""
     for nombre in nombres:
         if not nombre.startswith(".env") or not es_archivo_del_repositorio(repo_dir / nombre, repo_dir):
             return True
         texto = leer_texto(repo_dir / nombre)
-        valores = [_valor(v) for v in _VALOR_SECRETO.findall(texto)] + _CLAVE_EN_URL.findall(texto)
-        if any(not _VALOR_DE_RELLENO.fullmatch(v) for v in valores):
+        if any(_es_secreto(nombre, _valor(valor)) for nombre, valor in _ASIGNACION.findall(texto)):
+            return True
+        if any(not _VALOR_DE_RELLENO.fullmatch(v) for v in _CLAVE_EN_URL.findall(texto)):
             return True
     return False
 

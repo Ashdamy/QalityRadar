@@ -159,9 +159,9 @@ def filas_de_subcaracteristicas(dimensions) -> list[list[str]]:
 
 SEVERITY_LABELS = {
     "critical": "Crítico",
-    "high": "Alto",
+    "high": "Grave",
     "medium": "Medio",
-    "low": "Bajo",
+    "low": "Leve",
     "info": "Info",
 }
 

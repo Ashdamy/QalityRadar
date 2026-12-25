@@ -13,11 +13,12 @@ sospecha.
 import json
 import os
 import re
+import shlex
 from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
 
-from app.analyzers.base import AnalyzerResult, FindingData
+from app.analyzers.base import AnalyzerResult, FindingData, es_archivo_del_repositorio, leer_texto
 from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio
 from app.analyzers.repository.secrets_scan import ANALYZER_IMAGE, _strip_container_prefix
 from app.utils.sandbox import run_in_sandbox
@@ -28,6 +29,8 @@ REGLAS_EN_LA_IMAGEN = "/opt/reglas"
 REPORT_PATH = "/tmp/semgrep.json"
 MAX_UBICACIONES = 5
 MAX_BYTES = 1_000_000
+# Para que la orden no se haga interminable.
+MAX_EXCLUIDAS = 500
 
 _JS = frozenset({".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"})
 _CON_REGLAS = _JS | {".py", ".php", ".java", ".go"}
@@ -132,25 +135,57 @@ def _gravedad(grupo: str, certeza: str, severidad: str) -> str:
     return "medium" if certeza == "alta" else "low"
 
 
-def _de_terceros(carpeta: Path) -> bool:
-    """Un `vendor` que escribio Go o Composer: sus fallos los mira OSV por version."""
-    return ((carpeta / "modules.txt").is_file() and (carpeta.parent / "go.mod").is_file()) or (
-        (carpeta / "autoload.php").is_file() and (carpeta.parent / "composer.json").is_file()
-    )
+# Las rutas las escribe un desconocido y van a una orden: solo estas letras.
+_PAQUETE = re.compile(r"[A-Za-z0-9_][\w.~-]*(?:/[A-Za-z0-9_][\w.~-]*)+")
+_MAX_BYTES_DE_LISTA = 10_000_000
+
+
+def _de_terceros(vendor: Path, repo_dir: Path) -> list[Path]:
+    """Las carpetas de `vendor` que son paquetes instalados por Go o Composer.
+
+    Se fia de la lista que escribe cada gestor, cruzada con lo que declara el
+    proyecto. Lo que hay en `vendor` y no esta en ella es codigo suyo.
+    """
+    def texto(ruta: Path) -> str:
+        return leer_texto(ruta, _MAX_BYTES_DE_LISTA) if es_archivo_del_repositorio(ruta, repo_dir) else ""
+
+    go = texto(vendor.parent / "go.mod")
+    nombres = [n for n in re.findall(r"^# (\S+) v", texto(vendor / "modules.txt"), re.MULTILINE) if n in go]
+    try:
+        lista = json.loads(texto(vendor / "composer" / "installed.json") or "[]")
+    except (ValueError, RecursionError):
+        lista = []
+    # Desde Composer 2 la lista va dentro de `packages`.
+    lista = lista.get("packages") if isinstance(lista, dict) else lista
+    declarado = texto(vendor.parent / "composer.lock") or texto(vendor.parent / "composer.json")
+    for paquete in lista if isinstance(lista, list) else []:
+        nombre = paquete.get("name") if isinstance(paquete, dict) else None
+        if isinstance(nombre, str) and f'"{nombre}"' in declarado:
+            nombres.append(nombre)
+    return [vendor / n for n in dict.fromkeys(nombres) if _PAQUETE.fullmatch(n) and (vendor / n).is_dir()]
 
 
 def _que_mirar(repo_dir: Path) -> tuple[list[str], list[str], list[str]]:
-    """(carpetas a excluir, carpetas de terceros, archivos demasiado grandes)."""
+    """(carpetas a excluir, paquetes de terceros, archivos demasiado grandes)."""
     con_codigo: set[str] = set()
     terceros: list[str] = []
+    ajenas: set[Path] = set()
+    carpetas_vistas: list[str] = []
     grandes: list[str] = []
     for raiz, carpetas, archivos in os.walk(repo_dir):
         carpeta = Path(raiz)
         for c in list(carpetas):
-            if c in ("node_modules", ".git") or (c == "vendor" and _de_terceros(carpeta / c)):
+            if c in ("node_modules", ".git"):
                 carpetas.remove(c)
-                if c == "vendor":
-                    terceros.append((carpeta / c).relative_to(repo_dir).as_posix() + "/")
+                continue
+            if c == "vendor":
+                ajenas.update(_de_terceros(carpeta / c, repo_dir))
+            relativa = (carpeta / c).relative_to(repo_dir).as_posix()
+            if carpeta / c in ajenas:
+                carpetas.remove(c)
+                terceros.append(relativa)
+            else:
+                carpetas_vistas.append(relativa)
         for nombre in archivos:
             ruta = carpeta / nombre
             if ruta.suffix.lower() not in _CON_REGLAS or ".min." in nombre.lower() or ruta.is_symlink():
@@ -171,7 +206,12 @@ def _que_mirar(repo_dir: Path) -> tuple[list[str], list[str], list[str]]:
                 grandes.append(relativa.as_posix())
             else:
                 con_codigo |= dudosas
-    return [c for c in _CARPETAS_DUDOSAS if c not in con_codigo], terceros, sorted(grandes)
+    excluir = [c for c in _CARPETAS_DUDOSAS if c not in con_codigo]
+    if "vendor" not in excluir:
+        # Semgrep excluye por como termina la ruta: si otra carpeta termina
+        # igual, se mira todo y lo ajeno se quita despues.
+        excluir += [t for t in terceros if not any(v.endswith(f"/{t}") for v in carpetas_vistas)][:MAX_EXCLUIDAS]
+    return excluir, terceros, sorted(grandes)
 
 
 class CodePatternsAnalyzer:
@@ -179,7 +219,7 @@ class CodePatternsAnalyzer:
 
     def analyze(self, repo_dir: Path) -> AnalyzerResult:
         excluir, terceros, grandes = _que_mirar(repo_dir)
-        orden = _ORDEN.replace("{excluir}", "".join(f"--exclude {c} " for c in excluir))
+        orden = _ORDEN.replace("{excluir}", "".join(f"--exclude {shlex.quote(c)} " for c in excluir))
         result = run_in_sandbox(
             ANALYZER_IMAGE, ["sh", "-c", orden], repo_dir, timeout_seconds=SEMGREP_TIMEOUT_SECONDS
         )
@@ -196,7 +236,7 @@ class CodePatternsAnalyzer:
             ruta = _strip_container_prefix(r["path"])
             extra = r.get("extra", {})
             meta = extra.get("metadata", {})
-            if es_archivo_de_prueba(ruta) or ruta.startswith(tuple(terceros)) or meta.get("grupo") not in GRUPOS:
+            if es_archivo_de_prueba(ruta) or ruta.startswith(tuple(f"{t}/" for t in terceros)) or meta.get("grupo") not in GRUPOS:
                 continue
             gravedad = _gravedad(meta["grupo"], meta.get("certeza", "media"), extra.get("severity", "WARNING"))
             ejemplo = es_material_ficticio(ruta, salvo=_CARPETAS_DE_LA_WEB)
@@ -213,6 +253,8 @@ class CodePatternsAnalyzer:
             "code_patterns_status": "ok" if mirados else "sin lenguajes",
             "code_patterns_files": len(mirados),
             "code_patterns_unread": grandes[:MAX_UBICACIONES],
+            # Se dicen en el informe: no se mira ni su codigo ni su version.
+            "third_party_packages": len(terceros),
             # Confirmados: se siguio el dato. Son los que quitan todos los puntos.
             "confirmed_flaw_count": sum(len(v) for (_, g), v in casos.items() if g in CONFIRMADAS),
             "possible_flaw_count": sum(len(v) for (_, g), v in casos.items() if g == "medium"),

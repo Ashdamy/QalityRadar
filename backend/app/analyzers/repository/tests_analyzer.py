@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, leer_texto
+from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio
+from app.analyzers.repository.pruebas import comprueba_algo, prueba_dentro
 from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio
 from app.analyzers.repository.structure import EXTENSION_TO_LANGUAGE, IGNORED_DIRECTORIES
 
@@ -28,6 +29,7 @@ class TestsAnalyzer:
         source_files: list[Path] = []
         has_ui = False
         con_pruebas_dentro = 0
+        sin_comprobar_nada = 0
 
         for path in archivos_del_repositorio(repo_dir):
             if not path.is_file():
@@ -41,18 +43,22 @@ class TestsAnalyzer:
             if path.suffix.lower() not in EXTENSION_TO_LANGUAGE:
                 continue
             if _is_test_file(relative):
-                test_files.append(relative)
+                # Un archivo vacio o de apoyo no prueba nada.
+                if comprueba_algo(path):
+                    test_files.append(relative)
+                else:
+                    sin_comprobar_nada += 1
             elif not ficticio:
                 # Los ejemplos y el manual no son codigo que haya que probar.
                 source_files.append(relative)
-                # Rust escribe las pruebas dentro del propio archivo.
-                if path.suffix.lower() == ".rs" and "#[cfg(test)]" in leer_texto(path):
+                if path.suffix.lower() == ".rs" and prueba_dentro(path):
                     con_pruebas_dentro += 1
 
         lowered = [str(p).lower() for p in test_files]
         total_pruebas = len(test_files) + con_pruebas_dentro
         metrics = {
             "test_file_count": total_pruebas,
+            "test_files_without_checks": sin_comprobar_nada,
             "source_file_count": len(source_files),
             "test_ratio": round(total_pruebas / len(source_files), 3) if source_files else 0.0,
             "has_integration_tests": any(m in path for path in lowered for m in INTEGRATION_MARKERS),
@@ -67,7 +73,11 @@ class TestsAnalyzer:
                     type="test_coverage",
                     severity="high",
                     title="El proyecto no tiene tests",
-                    description="No se encontró ningún archivo de test, así que no hay forma automática de detectar regresiones.",
+                    description=(
+                        "Hay archivos de test, pero ninguno comprueba nada, así que no detectan cuándo algo se rompe."
+                        if sin_comprobar_nada
+                        else "No se encontró ningún archivo de test, así que no hay forma automática de detectar regresiones."
+                    ),
                     recommendation="Empieza por tests unitarios de la lógica de negocio más crítica.",
                 )
             )
