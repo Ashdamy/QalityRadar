@@ -8,11 +8,11 @@ producto no se ensena. Las claves internas no cambian —ver
 docs/ISO_25010_MAPPING.md—, solo lo que se ensena.
 """
 
-from types import SimpleNamespace
 
 import pytest
 
-from app.services import comparison_service, iso25010, report_service
+from app.services import comparison_service, iso25010
+from app.services.informe_pdf import informe
 from app.services.scoring_service import REPOSITORY_WEIGHTS, URL_WEIGHTS
 from app.services.summary_service import build_analysis_summary
 
@@ -61,16 +61,8 @@ def test_el_origen_del_modo_combinado_se_conserva():
 
 def test_el_pdf_y_la_comparacion_usan_las_mismas_etiquetas():
     """Habia tres copias de la tabla de nombres; cada una se quedaba atras."""
-    assert report_service.dimension_label("portability") == "Flexibilidad"
+    assert informe.DIMENSION_LABELS["portability"] == "Flexibilidad"
     assert comparison_service.DIMENSION_LABELS["portability"] == "Flexibilidad"
-
-
-def test_el_pdf_solo_lista_lo_que_se_mide():
-    dimensiones = [SimpleNamespace(name="security", score=80, weight=0.2)]
-
-    filas = report_service.filas_de_dimensiones(dimensiones)
-
-    assert filas == [["Dimensión", "Puntuación", "Peso"], ["Seguridad", "80/100", "20%"]]
 
 
 def test_el_resumen_usa_las_etiquetas_nuevas():

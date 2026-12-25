@@ -1,5 +1,7 @@
+import re
 import uuid
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
@@ -319,17 +321,21 @@ def download_report(
         )
 
     repository = db.get(Repository, analysis.repository_id) if analysis.repository_id else None
+    app_row = db.get(DeployedApp, analysis.app_id) if analysis.app_id else None
     dimensions = db.scalars(select(Dimension).where(Dimension.analysis_id == analysis.id)).all()
     findings = db.scalars(select(Finding).where(Finding.analysis_id == analysis.id)).all()
 
     pdf = build_analysis_report(
-        repository_full_name=repository.full_name if repository else "proyecto",
+        repository_full_name=repository.full_name if repository else None,
+        url=app_row.url if app_row else None,
         analysis=analysis,
         dimensions=list(dimensions),
         findings=list(findings),
     )
 
-    nombre_base = (repository.name if repository else "analisis").replace("/", "-")
+    # Va en una cabecera: solo letras, cifras, puntos y guiones.
+    nombre = repository.name if repository else (urlsplit(app_row.url).hostname if app_row else None)
+    nombre_base = re.sub(r"[^A-Za-z0-9._-]+", "-", nombre or "analisis")
     fecha = analysis.completed_at.strftime("%Y-%m-%d") if analysis.completed_at else "informe"
     return Response(
         content=pdf,

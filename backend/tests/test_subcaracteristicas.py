@@ -6,12 +6,13 @@ donde sale. Y lo que la norma define pero aun no se mide se lista como
 """
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from app.services import report_service
+from app.services.report_service import build_analysis_report
 from app.services.scoring_service import (
     DIMENSION_RUBRICS,
     URL_RUBRICS,
@@ -19,6 +20,7 @@ from app.services.scoring_service import (
     score_url_dimension,
     subcharacteristics,
 )
+from tests.pdf_texto import texto_del_pdf
 
 CALIBRACION = json.loads(
     (Path(__file__).parent / "fixtures" / "calibracion_2026_10.json").read_text(encoding="utf-8")
@@ -178,9 +180,20 @@ def test_la_api_devuelve_el_desglose_guardado_y_null_en_analisis_antiguos(dentro
     assert dims["performance"]["subcharacteristics"] is None
 
 
+def _pdf(dimension) -> str:
+    ahora = datetime.now(timezone.utc)
+    analisis = SimpleNamespace(
+        overall_score=50, confidence_level=90, completed_at=ahora, created_at=ahora, summary_text=None,
+        commit_hash=None, analysis_type="repository",
+    )
+    return texto_del_pdf(
+        build_analysis_report(repository_full_name="a/b", analysis=analisis, dimensions=[dimension], findings=[])
+    )
+
+
 def test_el_pdf_lista_el_desglose():
     dimension = SimpleNamespace(
-        name="security",
+        name="security", raw_metrics=None,
         score=50,
         weight=0.2,
         subcharacteristics=[
@@ -189,13 +202,14 @@ def test_el_pdf_lista_el_desglose():
         ],
     )
 
-    filas = report_service.filas_de_subcaracteristicas([dimension])
+    texto = _pdf(dimension)
 
-    assert ["Seguridad", "", ""] in filas
-    assert ["Confidencialidad", "30/50", ""] in filas
-    assert ["No repudio", "sin medir", ""] in filas
+    assert "Confidencialidad" in texto and "30 de 50" in texto
+    # Lo que no se mide se cuenta, pero no lleva puntos: parecerian un cero.
+    assert "Miramos 1 de los 2 aspectos de la norma" in texto
+    assert "No repudio" not in texto
 
 
 def test_el_pdf_de_un_analisis_antiguo_sin_desglose_no_falla():
-    dimension = SimpleNamespace(name="security", score=50, weight=0.2, subcharacteristics=None)
-    assert report_service.filas_de_subcaracteristicas([dimension]) == []
+    dimension = SimpleNamespace(name="security", score=50, weight=0.2, subcharacteristics=None, raw_metrics=None)
+    assert "Seguridad" in _pdf(dimension)
