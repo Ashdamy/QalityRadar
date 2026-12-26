@@ -40,6 +40,7 @@ from app.services.medicion_navegador_service import marcar_pendiente
 from app.services.summary_service import build_analysis_summary
 from app.utils.safe_http import fetch_public_page
 from app.utils.url_validation import UnsafeUrlError
+from app.utils.direcciones import sin_consulta
 
 ANALYZERS = (
     SecurityHeadersAnalyzer(),
@@ -141,7 +142,7 @@ def run_url_analysis(analysis_id: str) -> None:
         analysis.confidence_level = calculate_confidence(results)
         analysis.raw_data = metricas_por_dimension
         analysis.summary_text, analysis.summary_source = build_analysis_summary(
-            target_name=app_row.url,
+            target_name=sin_consulta(app_row.url),
             is_url=True,
             overall_score=float(analysis.overall_score or 0),
             dimensions=[(dim, score) for dim, score in dimension_scores.items()],

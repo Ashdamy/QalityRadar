@@ -4,8 +4,6 @@ El PDF se construye a partir de los datos ya persistidos del analisis; no se
 vuelve a analizar nada. El dibujo esta en `informe_pdf`.
 """
 
-from urllib.parse import urlsplit
-
 from app.analyzers.repository.code_quality import COBERTURA_MINIMA
 from app.services.arreglos import calcular_arreglos
 from app.services.comprobaciones import confianza_a_ensenar, sin_comprobar_de
@@ -13,6 +11,7 @@ from app.services.informe_pdf import generar
 from app.services.informe_pdf.camino import camino
 from app.services.informe_pdf.informe import Datos
 from app.services.veredicto import TEXTO_FIJO, calcular_veredicto, veredicto_sin_nota
+from app.utils.direcciones import limpiar_direcciones, sin_consulta
 
 
 def veredicto_de(analysis, findings, dimensions=()) -> dict | None:
@@ -50,12 +49,6 @@ def aviso_de_cobertura(dimensions) -> str | None:
     return None
 
 
-def _direccion_legible(url: str) -> str:
-    """Sin la consulta: puede llevar claves, y el PDF se comparte."""
-    partes = urlsplit(url)
-    return f"{partes.hostname or url}{partes.path.rstrip('/')}"
-
-
 def build_analysis_report(
     *, repository_full_name: str | None, analysis, dimensions: list, findings: list, url: str | None = None
 ) -> bytes:
@@ -74,13 +67,13 @@ def build_analysis_report(
         puesto = sum(f["essential"] for f in faltan)
         faltan.insert(puesto, {"id": "cobertura", "label": etiqueta, "essential": False, "detail": detalle[0].upper() + detalle[1:]})
     return generar(Datos(
-        titulo=repository_full_name or (_direccion_legible(url) if url else "Informe de calidad"),
+        titulo=repository_full_name or (sin_consulta(url).partition("://")[2].rstrip("/") if url else "Informe de calidad"),
         tipo=tipo,
         nota=nota,
         confianza=confianza_a_ensenar(analysis, dimensions),
         fecha=analysis.completed_at or analysis.created_at,
         commit=analysis.commit_hash,
-        resumen=analysis.summary_text,
+        resumen=limpiar_direcciones(analysis.summary_text),
         veredicto=veredicto_de(analysis, findings, dimensions),
         dimensiones=list(dimensions),
         pasos=camino(tipo, nota, dimensions, arreglos, simulable),

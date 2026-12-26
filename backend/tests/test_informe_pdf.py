@@ -172,3 +172,54 @@ def test_la_direccion_sale_sin_la_consulta():
     texto = "".join(_paginas(_analisis(tipo="url"), nombre=None, url="https://yo:clave@tienda.com/a/?token=secreto"))
     assert "tienda.com/a" in texto
     assert not re.search("secreto|clave", texto)
+
+
+# --- Lo que encontro el Guardian en la primera version ---------------------------
+
+
+def _vulnerable(numero, gravedad="high"):
+    return _hallazgo(
+        gravedad, f"Dependencia vulnerable: paquete{numero} 1.0", type="dependency",
+        recommendation=f"Actualiza paquete{numero} a la 9.{numero}.", file_path=f"dir{numero}/requirements.txt",
+    )
+
+
+def test_cada_caso_lleva_su_arreglo_y_sus_sitios():
+    """Antes salia el arreglo del primero, y los otros no se explicaban."""
+    texto = "".join(_paginas(_analisis(50), [_fila("security", 50)], [_vulnerable(n) for n in range(1, 4)]))
+    for n in (1, 2, 3):
+        assert f"paquete{n} 1.0" in texto
+        assert f"9.{n}." in texto
+        assert f"dir{n}/requirements.txt" in texto
+
+
+def test_salen_los_casos_aunque_no_quepan_en_una_hoja():
+    texto = "".join(_paginas(_analisis(50), [_fila("security", 50)], [_vulnerable(n) for n in range(1, 71)]))
+    assert "9.60." in texto and "9.61." not in texto
+    assert "Y 10 casos m" in texto
+
+
+def test_la_portada_cuenta_los_casos_que_hay_detras_de_un_problema():
+    """El veredicto dice "3 hallazgos graves"; "un problema grave" a secas lo contradecia."""
+    portada = _paginas(_analisis(50), [_fila("security", 50)], [_vulnerable(n) for n in range(3)])[0]
+    assert "3 casos" in portada
+    assert "casos" not in _paginas(_analisis(50), [_fila("security", 50)], [_vulnerable(1)])[0]
+
+
+def test_sin_nota_la_portada_avisa_de_lo_critico():
+    assert "Tiene un problema" in _paginas(_analisis(None), [], [_hallazgo("critical")])[0]
+    assert "Tiene un problema" not in _paginas(_analisis(None), [], [_hallazgo("high")])[0]
+
+
+def test_la_portada_dice_por_que_es_provisional():
+    portada = " ".join(_paginas(_analisis(62, confidence_level=40), [_fila("security", 62)])[0].split())
+    assert "Es provisional porque la" in portada and "40" in portada
+    segura = _paginas(_analisis(62, confidence_level=85), [_fila("security", 62)])[0]
+    assert "Es provisional" not in segura and "85" in segura
+
+
+def test_el_resumen_no_repite_claves_de_la_direccion():
+    analisis = _analisis(tipo="url", summary_text="La web https://ana:clave@tienda.com/a?token=secreto va bien.")
+    texto = "".join(_paginas(analisis, nombre=None, url="https://tienda.com/a?token=secreto"))
+    assert "tienda.com/a" in texto
+    assert not re.search("secreto|clave", texto)

@@ -30,7 +30,7 @@ from app.services.informe_pdf import dibujo as d
 from app.services.informe_pdf.camino import TOPES, Paso, origen
 from app.services.iso25010 import DIMENSION_LABELS
 from app.services.scoring_service import HEALTH_INDICATORS
-from app.services.veredicto import TEXTO_FIJO
+from app.services.veredicto import CONFIANZA_MINIMA, TEXTO_FIJO
 
 ANCHO_HOJA, ALTO_HOJA = A4
 MARGEN = 46
@@ -66,6 +66,7 @@ _EN_EL_AIRE = {
     "portability": ("Instalabilidad", "Adaptabilidad"),
 }
 _MAX_LISTA = 6
+_MAX_CASOS = 60
 
 
 @dataclass
@@ -197,6 +198,8 @@ def _frase(datos: Datos) -> str:
         provisional = ", provisional" if datos.veredicto["provisional"] else ""
         partes.append(_en_color(escape(datos.veredicto["etiqueta"]) + provisional + ".", d.Noche.tinta, d.SEMI))
     if datos.nota is None:
+        if any(p.arreglo["severity"] == "critical" for p in datos.pasos):
+            partes.append("Tiene un problema crítico.")
         partes.append(
             "No pudimos medir lo suficiente, así que no ponemos nota."
             if datos.tipo == "url"
@@ -204,8 +207,13 @@ def _frase(datos: Datos) -> str:
         )
     elif graves:
         varios = len(graves) > 1
+        # Un problema puede reunir varios hallazgos, y el veredicto cuenta estos.
+        hallazgos = sum(p.arreglo["serious_count"] for p in graves)
+        casos = f" ({hallazgos} casos)" if hallazgos > len(graves) else ""
         partes.append(
-            f"{len(graves)} problemas graves frenan el proyecto." if varios else "Un problema grave frena el proyecto."
+            f"{len(graves)} problemas graves{casos} frenan el proyecto."
+            if varios
+            else f"Un problema grave{casos} frena el proyecto."
         )
         llega = graves[-1].nota
         if llega is not None and round(llega) > round(datos.nota):
@@ -216,7 +224,15 @@ def _frase(datos: Datos) -> str:
         partes.append("No encontramos ningún problema en lo que medimos.")
     else:
         partes.append("No tiene problemas graves.")
-    return " ".join(partes)
+    if datos.nota is not None:
+        provisional = bool(datos.veredicto and datos.veredicto["provisional"])
+        if datos.confianza is None:
+            partes.append("Es provisional porque no se conoce la confianza de la medición." if provisional else "")
+        elif provisional and datos.confianza < CONFIANZA_MINIMA:
+            partes.append(f"Es provisional porque la confianza de la medición es del {datos.confianza:.0f}\u00a0%.")
+        else:
+            partes.append(f"Confianza de la medición: {datos.confianza:.0f}\u00a0%.")
+    return " ".join(p for p in partes if p)
 
 
 def _portada(datos: Datos):
@@ -432,8 +448,15 @@ def _cuanto(paso: Paso) -> Paragraph | None:
     return Paragraph("no cambia la nota", CHICO)
 
 
-def _problema(paso: Paso, con_lado: bool) -> Table:
-    """Un problema no se parte entre dos hojas: si no cabe en una, se recorta el texto."""
+def _problema(paso: Paso, con_lado: bool) -> list:
+    """No se parte entre dos hojas; si no cabe en una, se recorta el texto. Los casos, si son muchos, siguen."""
+    tabla, casos = _principal(paso, con_lado), _tabla_de_casos(paso.arreglo["items"])
+    if casos and tabla.wrap(ANCHO, ALTO_HOJA)[1] + casos.wrap(ANCHO, ALTO_HOJA)[1] < ALTO_HOJA - 120:
+        return [KeepTogether([tabla, casos])]
+    return [tabla, casos] if casos else [tabla]
+
+
+def _principal(paso: Paso, con_lado: bool) -> Table:
     for tope in (1200, 500, 200):
         tabla = _tabla_del_problema(paso, con_lado, tope)
         if tabla.wrap(ANCHO, ALTO_HOJA)[1] < ALTO_HOJA - 120:
@@ -457,7 +480,6 @@ def _tabla_del_problema(paso: Paso, con_lado: bool, tope: int) -> Table:
         derecha.append(Paragraph("Antes hay que servir la página por HTTPS: sin eso, este arreglo no suma.", CHICO))
     if a["caution"]:
         derecha += [Spacer(1, 4), Paragraph(f"{_en_color('Ojo:', d.Papel.tinta, d.SEMI)} {_seguro(a['caution'])}", CHICO)]
-    derecha += _lista([i.replace("Dependencia vulnerable: ", "") for i in a["items"]], CHICO)
     derecha += _lista(a["places"], CODIGO, " sitios")
     tabla = Table([[Cabeza(paso), [p for p in izquierda if p], derecha]], colWidths=[30, 104, ANCHO - 134])
     tabla.setStyle(TableStyle([
@@ -466,6 +488,30 @@ def _tabla_del_problema(paso: Paso, con_lado: bool, tope: int) -> Table:
         ("RIGHTPADDING", (1, 0), (1, 0), 10),
         ("TOPPADDING", (0, 0), (-1, -1), 13), ("BOTTOMPADDING", (0, 0), (-1, -1), 14),
         ("LINEABOVE", (0, 0), (-1, 0), 0.6, d.Papel.raya),
+    ]))
+    return tabla
+
+
+def _tabla_de_casos(casos: list[dict]) -> Table | None:
+    """Una fila por caso, con su arreglo si no es el mismo para todos."""
+    if not casos:
+        return None
+    filas = []
+    for c in casos[:_MAX_CASOS]:
+        celda = [Paragraph(_seguro(c["title"], 200), ROTULO)]
+        if c["description"]:
+            celda.append(Paragraph(_seguro(c["description"], 300), CHICO))
+        if c["recommendation"]:
+            como = _en_color("Cómo se arregla.", d.Papel.tinta, d.SEMI)
+            celda.append(Paragraph(f"{como} {_seguro(c['recommendation'], 400)}", CHICO))
+        filas.append(["", celda + _lista(c["places"], CODIGO, " sitios")])
+    if (resto := len(casos) - _MAX_CASOS) > 0:
+        filas.append(["", Paragraph(f"Y {resto} casos más, que puedes ver en el informe de la web.", CHICO)])
+    tabla = Table(filas, colWidths=[134, ANCHO - 134])
+    tabla.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
     ]))
     return tabla
 
@@ -495,7 +541,7 @@ def _camino(datos: Datos) -> list:
             ),
             Spacer(1, 16),
         ]
-    return hoja + [_problema(p, datos.tipo == "combined") for p in datos.pasos] + [PageBreak()]
+    return hoja + [f for p in datos.pasos for f in _problema(p, datos.tipo == "combined")] + [PageBreak()]
 
 
 # -- Que se miro ----------------------------------------------------------------
