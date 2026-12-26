@@ -1,9 +1,9 @@
 """Leer el texto de un PDF de ReportLab en las pruebas, sin dependencias.
 
 ReportLab guarda cada pagina en un flujo ASCII85 sobre Flate; se deshacen las
-dos capas con la libreria estandar. Las letras con tilde quedan como escapes
-octales de PDF (por ejemplo, \\363 para la o con tilde): las pruebas buscan
-fragmentos sin tilde.
+dos capas con la libreria estandar. Cada pagina numera a su manera las letras que
+no son ASCII, y quedan como escapes octales (\\001 y siguientes): las pruebas
+buscan fragmentos sin tilde y que no pasen de un renglon a otro.
 """
 
 import base64

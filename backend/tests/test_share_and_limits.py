@@ -16,7 +16,7 @@ from sqlalchemy import delete
 
 from app.core.database import SessionLocal
 from app.main import app
-from app.models.analysis import Analysis
+from app.models.analysis import Analysis, Finding
 from app.models.deployed_app import DeployedApp
 from app.models.shared_report import SharedReport
 from app.models.user import User
@@ -184,6 +184,28 @@ def test_el_informe_compartido_se_lee_sin_autenticacion(usuario):
     respuesta = client.get(f"/api/reports/shared/{token}")
     assert respuesta.status_code == 200
     assert respuesta.json()["overall_score"] == 72.0
+
+
+def test_el_informe_compartido_no_ensena_la_consulta_de_la_direccion(usuario):
+    """Quien recibe el enlace no tiene por que recibir tambien la clave de la pagina."""
+    _, analysis_id = usuario
+    db = SessionLocal()
+    try:
+        analisis = db.get(Analysis, analysis_id)
+        db.get(DeployedApp, analisis.app_id).url = "https://ejemplo.test/a?token=secreto"
+        analisis.summary_text = "La web https://ejemplo.test/a?token=secreto va bien."
+        db.add(Finding(
+            analysis_id=analysis_id, type="seo", severity="low", title="Falta algo", description="Algo.",
+            url="https://ejemplo.test/a?token=secreto",
+        ))
+        enlace = create_share_link(db, analisis)
+        db.commit()
+        respuesta = client.get(f"/api/reports/shared/{enlace.token}")
+        assert respuesta.status_code == 200
+        assert "https://ejemplo.test/a" in respuesta.text
+        assert "secreto" not in respuesta.text
+    finally:
+        db.close()
 
 
 def test_revocar_un_enlace_lo_invalida(usuario):

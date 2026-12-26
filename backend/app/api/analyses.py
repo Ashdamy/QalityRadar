@@ -1,5 +1,7 @@
+import re
 import uuid
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
@@ -38,6 +40,7 @@ from app.services.comparison_service import pendientes_de
 from app.services.comprobaciones import confianza_a_ensenar, sin_comprobar_de
 from app.services.report_service import aviso_de_cobertura, build_analysis_report, veredicto_de
 from app.tasks import queue_combined_analysis, queue_repository_analysis, queue_url_analysis
+from app.utils.direcciones import limpiar_direcciones, sin_consulta
 
 router = APIRouter(prefix="/api/analyses", tags=["analyses"])
 
@@ -210,7 +213,7 @@ def serialize_analysis(db: Session, analysis: Analysis) -> AnalysisOut:
         commit_hash=analysis.commit_hash,
         commit_message=analysis.commit_message,
         error_message=analysis.error_message,
-        summary_text=analysis.summary_text,
+        summary_text=limpiar_direcciones(analysis.summary_text),
         summary_source=analysis.summary_source,
         analysis_type=analysis.analysis_type,
         repository_full_name=repository.full_name if repository else None,
@@ -236,7 +239,8 @@ def serialize_analysis(db: Session, analysis: Analysis) -> AnalysisOut:
         # Sin nota no hay puntos que prometer.
         simulable=simulable and analysis.overall_score is not None,
         created_at=analysis.created_at.isoformat() if analysis.created_at else None,
-        target_url=app_row.url if app_row else None,
+        # El informe se puede compartir, y la consulta de la direccion puede dar acceso.
+        target_url=sin_consulta(app_row.url) if app_row else None,
         dimensions=[
             DimensionOut(
                 name=d.name,
@@ -253,7 +257,7 @@ def serialize_analysis(db: Session, analysis: Analysis) -> AnalysisOut:
                 title=f.title,
                 description=f.description,
                 file_path=f.file_path,
-                url=f.url,
+                url=sin_consulta(f.url) if f.url else None,
                 recommendation=f.recommendation,
             )
             for f in sorted(findings, key=lambda f: SEVERITY_ORDER.get(f.severity, 99))
@@ -319,17 +323,21 @@ def download_report(
         )
 
     repository = db.get(Repository, analysis.repository_id) if analysis.repository_id else None
+    app_row = db.get(DeployedApp, analysis.app_id) if analysis.app_id else None
     dimensions = db.scalars(select(Dimension).where(Dimension.analysis_id == analysis.id)).all()
     findings = db.scalars(select(Finding).where(Finding.analysis_id == analysis.id)).all()
 
     pdf = build_analysis_report(
-        repository_full_name=repository.full_name if repository else "proyecto",
+        repository_full_name=repository.full_name if repository else None,
+        url=app_row.url if app_row else None,
         analysis=analysis,
         dimensions=list(dimensions),
         findings=list(findings),
     )
 
-    nombre_base = (repository.name if repository else "analisis").replace("/", "-")
+    # Va en una cabecera: solo letras, cifras, puntos y guiones.
+    nombre = repository.name if repository else (urlsplit(app_row.url).hostname if app_row else None)
+    nombre_base = re.sub(r"[^A-Za-z0-9._-]+", "-", nombre or "analisis")
     fecha = analysis.completed_at.strftime("%Y-%m-%d") if analysis.completed_at else "informe"
     return Response(
         content=pdf,

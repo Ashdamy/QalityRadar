@@ -7,14 +7,15 @@ aparte como indicador de salud, pero no mueve la nota.
 
 import importlib.util
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from app.analyzers.base import FindingData
-from app.services import report_service
 from app.services.combined_service import consolidate_score
+from app.services.report_service import build_analysis_report
 from app.services.scoring_service import (
     HEALTH_INDICATORS,
     REPOSITORY_WEIGHTS,
@@ -23,6 +24,7 @@ from app.services.scoring_service import (
     score_dimension,
 )
 from app.services.summary_service import build_analysis_summary
+from tests.pdf_texto import paginas_del_pdf
 
 CALIBRACION = json.loads(
     (Path(__file__).parent / "fixtures" / "calibracion_2026_10.json").read_text(encoding="utf-8")
@@ -77,15 +79,23 @@ def test_el_resumen_no_presenta_la_actividad_como_lo_mas_solido():
 
 def test_el_pdf_saca_la_actividad_de_la_tabla_iso_y_la_ensena_aparte():
     dims = [
-        SimpleNamespace(name="security", score=60, weight=0.235, subcharacteristics=None),
-        SimpleNamespace(name="project_activity", score=37, weight=0.0, subcharacteristics=None),
+        SimpleNamespace(name="security", score=60, weight=0.235, subcharacteristics=None, raw_metrics=None),
+        SimpleNamespace(name="project_activity", score=37, weight=0.0, subcharacteristics=None, raw_metrics=None),
     ]
 
-    tabla_iso = report_service.filas_de_dimensiones(dims)
-    salud = report_service.filas_de_salud(dims)
+    ahora = datetime.now(timezone.utc)
+    analisis = SimpleNamespace(
+        overall_score=60, confidence_level=90, completed_at=ahora, created_at=ahora, summary_text=None,
+        commit_hash=None, analysis_type="repository",
+    )
 
-    assert not any("Actividad" in fila[0] for fila in tabla_iso)
-    assert salud == [["Actividad del proyecto", "37/100"]]
+    portada, *resto = paginas_del_pdf(
+        build_analysis_report(repository_full_name="a/b", analysis=analisis, dimensions=dims, findings=[])
+    )
+
+    assert "Seguridad" in portada and "Actividad" not in portada
+    assert "Actividad del proyecto: 37 de 100" in "".join(resto)
+    assert "no cuenta para la nota" in "".join(resto)
 
 
 # --- Migracion de datos -------------------------------------------------------
