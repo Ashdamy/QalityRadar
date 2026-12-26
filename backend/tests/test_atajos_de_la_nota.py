@@ -226,11 +226,37 @@ def test_una_palabra_suelta_o_una_prueba_vacia_no_cuentan(tmp_path, ruta, texto)
 # --- un archivo preparado no puede ocupar el analisis entero ---
 
 
+@pytest.mark.parametrize("larga", ["# " + "a b " * 10_000, 'X = "' + "QUJD" * 10_000 + '"', "Y = [" + "1," * 20_000 + "]"],
+                         ids=["comentario", "imagen", "datos"])
+def test_una_linea_larga_no_esconde_los_defectos_del_archivo(tmp_path, larga):
+    codigo = "def f():\n    try:\n        g()\n    except:\n        pass\n" + "def h():\n" + "    a = 1\n" * 90
+    _escribir(tmp_path, {"app.py": f"{larga}\n{codigo}"})
+    analizadores = {a.name: a for a in ANALYZERS}
+    titulos = [f.title for n in ("code_quality", "error_handling") for f in analizadores[n].analyze(tmp_path).findings]
+    assert any("larga" in t for t in titulos) and any("silencio" in t for t in titulos), titulos
+
+
+def test_una_linea_larga_no_esconde_las_dependencias(tmp_path):
+    _escribir(tmp_path, {"pyproject.toml": f'# {"a. " * 9_000}\n[project]\nname = "x"\ndependencies = ["django==2.2.0"]\n'})
+    assert [p.name for p in recoger_paquetes(tmp_path)] == ["django"]
+
+
+def test_un_servidor_se_ejecuta_sin_importarlo(tmp_path):
+    _escribir(tmp_path, {
+        "pyproject.toml": PAQUETE, "x/__init__.py": "import aiohttp\n",
+        "requirements.txt": "gunicorn==19.0\npsycopg2-binary==2.8\nblack==24.1.0\n",
+    })
+    dev = {p.name: p.dev for p in recoger_paquetes(tmp_path) if p.archivo == "requirements.txt"}
+    assert dev == {"gunicorn": False, "psycopg2-binary": False, "black": True}
+
+
 @pytest.mark.parametrize(
     "texto",
     ["\n" * 200_000, "from a" + ".a" * 100_000, "a=" * 100_000, "assert" * 30_000, "require\n" * 25_000, "-" * 200_000,
-     "K=" + "://a:" * 40_000],
-    ids=["lineas-vacias", "import-largo", "iguales", "palabra-larga", "require", "guiones", "direcciones"],
+     "K=" + "://a:" * 40_000, "from " + "a" * 200_000, "import a" + " " * 200_000 + "!", 'x = f"' + "{a}" * 100_000 + '"',
+     "a." * 200_000 + "a = 1", "from a" + "\\\n.a" * 50_000 + " import b", "catch" + "\n" * 200_000, "catch(" * 60_000, "mvn " * 60_000, "scripts/" * 40_000],
+    ids=["lineas-vacias", "import-largo", "iguales", "palabra-larga", "require", "guiones", "direcciones", "from-largo",
+         "import-espacios", "cadena-f", "claves-toml", "import-partido", "catch-lineas", "catch-abiertos", "mvn", "scripts"],
 )
 def test_ningun_analizador_se_atasca_ni_se_cae(tmp_path, texto):
     nombres = ("tests/test_a.py", "a_test.go", "a.test.js", "app.py", "lib.js", ".env", ".github/workflows/ci.yml",

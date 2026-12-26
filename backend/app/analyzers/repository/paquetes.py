@@ -17,7 +17,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
-from app.analyzers.base import archivos_del_repositorio, leer_texto, tiene_lineas_enormes
+from app.analyzers.base import archivos_del_repositorio, leer_texto
 from app.analyzers.repository.rutas import DIRECTORIOS_DE_EJEMPLO, DIRECTORIOS_DE_PRUEBA, es_archivo_de_prueba
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 from app.analyzers.repository.tipo_de_proyecto import declara_lo_que_instala
@@ -140,12 +140,16 @@ def _json(path: Path, tope: int = MAX_BYTES_DE_BLOQUEO) -> dict:
 
 def _toml(path: Path) -> dict:
     texto = leer_texto(path, MAX_BYTES_DE_BLOQUEO)
-    if tiene_lineas_enormes(texto):
-        return {}
+    texto = "\n".join("" if _clave_sin_fin(linea) else linea for linea in texto.split("\n"))
     try:
         return tomllib.loads(texto)
     except (tomllib.TOMLDecodeError, RecursionError):
         return {}
+
+
+def _clave_sin_fin(linea: str) -> bool:
+    """`a.a.a.a...`: el interprete tarda minutos. Se quita esa linea, no el archivo entero."""
+    return linea.count(".") > 1000 and re.sub(r"\"[^\"]*\"|'[^']*'", "", linea).partition("#")[0].count(".") > 1000
 
 
 def _tabla(valor) -> dict:
@@ -365,7 +369,7 @@ def _de_requirements(ruta: str, path: Path, archivos: dict[str, Path]) -> list[P
 
     def se_usa(p: Paquete) -> bool:
         junto = _normalizado(p.name).replace("-", "")
-        return _modulo(p.name) in usado or any(m.replace("_", "") in junto for m in sin_dueno)
+        return _modulo(p.name) in usado | _SE_EJECUTAN or any(m.replace("_", "") in junto for m in sin_dueno)
 
     return [replace(p, dev=not se_usa(p)) for p in leidos]
 
@@ -387,8 +391,9 @@ def _sin_comentarios(texto: str) -> str:
 
 # La linea entera: en la documentacion hay frases que empiezan por `from the`.
 _IMPORTA = re.compile(
-    r"^[ \t]*(?:from[ \t]+(\w+)[\w.]*[ \t]+import\b"
-    r"|import[ \t]+(\w[\w.]*(?:[ \t]+as[ \t]+\w+)?(?:[ \t]*,[ \t]*\w[\w.]*(?:[ \t]+as[ \t]+\w+)?)*)[ \t]*(?:[#;\\\\].*)?\r?$)",
+    r"^[ \t]*+(?:from[ \t]++(\w++)[\w.]*+[ \t]++import\b"
+    r"|import[ \t]++(\w[\w.]*+(?:[ \t]++as[ \t]++\w++)?(?:[ \t]*+,[ \t]*+\w[\w.]*+(?:[ \t]++as[ \t]++\w++)?)*+)"
+    r"[ \t]*+(?:[#;\\\\].*)?\r?$)",
     re.MULTILINE,
 )
 # Los que se instalan con un nombre y se importan con otro.
@@ -397,6 +402,14 @@ _MODULOS = {
     "python-jose": "jose", "pycryptodome": "crypto", "opencv-python": "cv2", "python-dateutil": "dateutil",
     "djangorestframework": "rest_framework", "psycopg2-binary": "psycopg2", "mysqlclient": "mysqldb",
     "python-multipart": "multipart", "protobuf": "google", "pymupdf": "fitz", "scikit-image": "skimage",
+}
+
+
+# Hacen falta para funcionar, pero el codigo no los importa: los servidores se
+# lanzan a mano y los controladores los carga la biblioteca de la base de datos.
+_SE_EJECUTAN = {
+    "gunicorn", "uvicorn", "hypercorn", "daphne", "waitress", "uwsgi", "granian", "gevent", "eventlet", "celery",
+    "psycopg", "psycopg2", "asyncpg", "mysqldb", "pymysql", "aiomysql", "aiosqlite", "whitenoise", "supervisor",
 }
 
 
