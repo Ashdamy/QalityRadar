@@ -209,7 +209,7 @@ def _frase(datos: Datos) -> str:
         varios = len(graves) > 1
         # Un problema puede reunir varios hallazgos, y el veredicto cuenta estos.
         hallazgos = sum(p.arreglo["serious_count"] for p in graves)
-        casos = f" ({hallazgos} casos)" if hallazgos > len(graves) else ""
+        casos = f" ({hallazgos} hallazgos)" if hallazgos > len(graves) else ""
         partes.append(
             f"{len(graves)} problemas graves{casos} frenan el proyecto."
             if varios
@@ -500,10 +500,10 @@ def _tabla_de_casos(casos: list[dict]) -> Table | None:
     for c in casos[:_MAX_CASOS]:
         celda = [Paragraph(_seguro(c["title"], 200), ROTULO)]
         if c["description"]:
-            celda.append(Paragraph(_seguro(c["description"], 300), CHICO))
+            celda.append(Paragraph(_seguro(c["description"], 1000), CHICO))
         if c["recommendation"]:
             como = _en_color("Cómo se arregla.", d.Papel.tinta, d.SEMI)
-            celda.append(Paragraph(f"{como} {_seguro(c['recommendation'], 400)}", CHICO))
+            celda.append(Paragraph(f"{como} {_seguro(c['recommendation'], 1000)}", CHICO))
         filas.append(["", celda + _lista(c["places"], CODIGO, " sitios")])
     if (resto := len(casos) - _MAX_CASOS) > 0:
         filas.append(["", Paragraph(f"Y {resto} casos más, que puedes ver en el informe de la web.", CHICO)])

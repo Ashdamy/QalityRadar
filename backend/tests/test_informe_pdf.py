@@ -193,6 +193,23 @@ def test_cada_caso_lleva_su_arreglo_y_sus_sitios():
         assert f"dir{n}/requirements.txt" in texto
 
 
+def test_salen_todos_los_sitios_que_nombra_la_explicacion_de_un_caso():
+    """Los sitios van al final del texto: recortarlo a 300 letras escondia tres de cinco."""
+    sitios = ", ".join(f"src/modulo{n}/consultas_de_clientes.py:{n}0" for n in range(5))
+    uno, otro = _vulnerable(1), _vulnerable(2)
+    uno.description = f"{'Una frase larga. ' * 15}Aparece en 5 sitios: {sitios}."
+    texto = "".join(_paginas(_analisis(50), [_fila("security", 50)], [uno, otro]))
+    assert "Son 2 casos" in texto
+    assert all(f"modulo{n}" in texto for n in range(5))
+
+
+def test_un_caso_enorme_cabe_en_la_hoja():
+    enormes = [_vulnerable(n) for n in range(3)]
+    for h in enormes:
+        h.description, h.recommendation = "W" * 5000, h.recommendation + "M" * 5000
+    assert _paginas(_analisis(50), [_fila("security", 50)], enormes)
+
+
 def test_salen_los_casos_aunque_no_quepan_en_una_hoja():
     texto = "".join(_paginas(_analisis(50), [_fila("security", 50)], [_vulnerable(n) for n in range(1, 71)]))
     assert "9.60." in texto and "9.61." not in texto
@@ -202,8 +219,8 @@ def test_salen_los_casos_aunque_no_quepan_en_una_hoja():
 def test_la_portada_cuenta_los_casos_que_hay_detras_de_un_problema():
     """El veredicto dice "3 hallazgos graves"; "un problema grave" a secas lo contradecia."""
     portada = _paginas(_analisis(50), [_fila("security", 50)], [_vulnerable(n) for n in range(3)])[0]
-    assert "3 casos" in portada
-    assert "casos" not in _paginas(_analisis(50), [_fila("security", 50)], [_vulnerable(1)])[0]
+    assert "3 hallazgos" in " ".join(portada.split())
+    assert "hallazgos" not in _paginas(_analisis(50), [_fila("security", 50)], [_vulnerable(1)])[0]
 
 
 def test_sin_nota_la_portada_avisa_de_lo_critico():

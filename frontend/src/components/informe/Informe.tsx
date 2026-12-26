@@ -167,9 +167,9 @@ function Frase({
   } else {
     // Un problema puede reunir varios hallazgos, y el veredicto cuenta estos.
     const hallazgos = arreglos.filter((a) => esGrave(a) && !resueltos.has(a.id)).reduce((n, a) => n + a.serious_count, 0);
-    const casos = hallazgos > graves ? ` (${hallazgos} casos)` : "";
+    const cuantos = hallazgos > graves ? ` (${hallazgos} hallazgos)` : "";
     resto =
-      graves === 1 ? `Un problema grave${casos} frena el proyecto.` : `${graves} problemas graves${casos} frenan el proyecto.`;
+      graves === 1 ? `Un problema grave${cuantos} frena el proyecto.` : `${graves} problemas graves${cuantos} frenan el proyecto.`;
     const { nota: sinGraves } = simular(analysis, new Set(idsGraves(arreglos)));
     if (analysis.simulable && sinGraves !== null && Math.round(sinGraves) > Math.round(analysis.overall_score)) {
       resto += ` Si ${graves === 1 ? "lo" : "los"} resuelves, llegas a ${Math.round(sinGraves)}.`;

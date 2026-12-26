@@ -3,8 +3,9 @@
 import re
 from urllib.parse import urlsplit, urlunsplit
 
-# Una direccion con consulta dentro de una frase, tenga o no `https://`.
-_CON_CONSULTA = re.compile(r"((?:https?://)?[\w.-]+\.[a-z]{2,}(?::\d+)?(?:/[^\s?#]*)?)[?#][^\s]*[^\s.,;:!?)\]}\"'»]", re.IGNORECASE)
+# Una direccion con consulta dentro de una frase. Sin `https://` tiene que
+# parecer un dominio o una IP, o se borraria el final de una pregunta.
+_CON_CONSULTA = re.compile(r"(https?://[^\s?#]+|[\w.-]+\.(?:[a-z]{2,}|\d{1,3})(?::\d+)?(?:/[^\s?#]*)?)[?#][^\s]*[^\s.,;:!?)\]}\"'»]", re.IGNORECASE)
 _CON_USUARIO = re.compile(r"(https?://)[^\s/@]+@", re.IGNORECASE)
 
 
