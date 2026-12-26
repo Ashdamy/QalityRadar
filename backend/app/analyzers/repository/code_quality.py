@@ -12,7 +12,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, leer_texto
+from app.analyzers.base import AnalyzerResult, FindingData, arbol_de_python, archivos_del_repositorio, leer_texto
 from app.analyzers.repository.rutas import es_material_ficticio
 from app.analyzers.repository.structure import EXTENSION_TO_LANGUAGE, IGNORED_DIRECTORIES
 
@@ -270,9 +270,8 @@ def _analyse_python(text: str, display: str) -> dict:
     stats["comment_lines"] = sum(1 for line in lines if line.strip().startswith("#"))
     stats["code_lines"] = sum(1 for line in lines if line.strip())
 
-    try:
-        tree = ast.parse(text)  # parsea sin ejecutar nada
-    except SyntaxError:
+    tree = arbol_de_python(text)
+    if tree is None:
         return stats
 
     for node in ast.walk(tree):

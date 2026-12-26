@@ -12,7 +12,7 @@ def test_detects_python_and_javascript_test_files(tmp_path):
     (tmp_path / "app.py").write_text("x = 1")
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
-    (tests_dir / "test_app.py").write_text("def test_x():\n    assert 1")
+    (tests_dir / "test_app.py").write_text("def test_x():\n    assert suma(1, 1) == 2")
     (tmp_path / "app.test.ts").write_text("it('funciona', () => { expect(1).toBe(1) })")
 
     result = TestsAnalyzer().analyze(tmp_path)
@@ -42,7 +42,7 @@ def test_reports_the_ratio_of_test_to_source_files(tmp_path):
         (tmp_path / f"modulo{i}.py").write_text("x = 1")
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
-    (tests_dir / "test_uno.py").write_text("def test():\n    assert 1")
+    (tests_dir / "test_uno.py").write_text("def test():\n    assert suma(1, 1) == 2")
 
     result = TestsAnalyzer().analyze(tmp_path)
 

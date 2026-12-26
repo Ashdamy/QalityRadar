@@ -15,7 +15,7 @@ from bisect import bisect_left
 from collections.abc import Iterator
 from pathlib import Path
 
-from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, leer_texto
+from app.analyzers.base import AnalyzerResult, FindingData, arbol_de_python, archivos_del_repositorio, leer_texto
 from app.analyzers.repository.rutas import es_material_ficticio
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 
@@ -59,9 +59,8 @@ def _nombre(nodo: ast.AST) -> str:
 
 def _stubs_de_python(text: str) -> tuple[list[str | None], set[str]]:
     """Las funciones sin implementar, cada una con su clase, y las clases de las que se hereda."""
-    try:
-        arbol = ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError):
+    arbol = arbol_de_python(text)
+    if arbol is None:
         return [], set()
     stubs: list[str | None] = []
     bases: set[str] = set()

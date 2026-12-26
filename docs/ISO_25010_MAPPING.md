@@ -163,7 +163,7 @@ La **disponibilidad** solo se puede medir sobre un sistema en ejecución.
 | **Reusabilidad** | — | *sin medir* |
 | **Capacidad de prueba** (25) | Archivos de prueba por cada archivo de código (por tramos) | hasta 25 |
 
-Medir la reusabilidad exigiría un grafo de dependencias entre módulos. La capacidad de prueba es una estimación: cuenta las pruebas que hay, no lo que cubren. Un archivo de pruebas solo cuenta si comprueba algo (`pruebas.py`): ni los vacíos ni los de apoyo suman, tampoco en fiabilidad. Los máximos se reparten para que sumen 100.
+Medir la reusabilidad exigiría un grafo de dependencias entre módulos. La capacidad de prueba es una estimación: cuenta las pruebas que hay, no lo que cubren. Un archivo de pruebas solo cuenta si comprueba algo o tiene una prueba que ejecuta algo (`pruebas.py`): ni los vacíos, ni los de apoyo, ni los que solo nombran una palabra como `check` suman, tampoco en fiabilidad. No se ejecuta nada, así que no se sabe si la prueba es buena. Los máximos se reparten para que sumen 100.
 
 ### Con métricas de SonarCloud
 

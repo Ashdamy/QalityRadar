@@ -15,7 +15,7 @@ import sys
 import tomllib
 from pathlib import Path, PurePath
 
-from app.analyzers.base import archivos_del_repositorio, leer_texto
+from app.analyzers.base import arbol_de_python, archivos_del_repositorio, leer_texto
 from app.analyzers.repository.structure import EXTENSION_TO_LANGUAGE, IGNORED_DIRECTORIES
 
 MAX_FILES_TO_READ = 1000
@@ -140,9 +140,8 @@ def _importa_de_fuera(suffix: str, texto: str, propios: set[str]) -> bool:
     if suffix in JAVASCRIPT:
         return any(not _es_propio_de_js(m.group(1)) for m in _IMPORT_JS.finditer(texto))
 
-    try:
-        tree = ast.parse(texto)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+    tree = arbol_de_python(texto)
+    if tree is None:
         return True
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
