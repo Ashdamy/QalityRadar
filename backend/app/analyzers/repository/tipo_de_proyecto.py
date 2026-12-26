@@ -14,7 +14,7 @@ import re
 import tomllib
 from pathlib import Path
 
-from app.analyzers.base import archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
+from app.analyzers.base import arbol_de_python, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
 from app.analyzers.repository.rutas import es_material_ficticio
 
 CONTENEDORES = (
@@ -91,11 +91,8 @@ def _arranca_con_python(repo_dir: Path) -> bool:
 def _crea_una_web(texto: str) -> bool:
     # Con su gramatica y no con el texto: la documentacion de Flask lo escribe
     # por todas partes sin hacerlo.
-    try:
-        arbol = ast.parse(texto)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return False
-    return any(
+    arbol = arbol_de_python(texto)
+    return arbol is not None and any(
         isinstance(n, (ast.Assign, ast.AnnAssign))
         and isinstance(n.value, ast.Call)
         and getattr(n.value.func, "id", getattr(n.value.func, "attr", "")) in _CREA_UNA_WEB

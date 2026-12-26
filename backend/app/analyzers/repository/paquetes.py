@@ -10,13 +10,14 @@ Todo es interpretar JSON, TOML o texto: no se ejecuta nada del proyecto.
 
 import json
 import re
+import sys
 import tomllib
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
-from app.analyzers.base import archivos_del_repositorio, leer_texto
+from app.analyzers.base import archivos_del_repositorio, leer_texto, tiene_lineas_enormes
 from app.analyzers.repository.rutas import DIRECTORIOS_DE_EJEMPLO, DIRECTORIOS_DE_PRUEBA, es_archivo_de_prueba
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 from app.analyzers.repository.tipo_de_proyecto import declara_lo_que_instala
@@ -138,8 +139,11 @@ def _json(path: Path, tope: int = MAX_BYTES_DE_BLOQUEO) -> dict:
 
 
 def _toml(path: Path) -> dict:
+    texto = leer_texto(path, MAX_BYTES_DE_BLOQUEO)
+    if tiene_lineas_enormes(texto):
+        return {}
     try:
-        return tomllib.loads(leer_texto(path, MAX_BYTES_DE_BLOQUEO))
+        return tomllib.loads(texto)
     except (tomllib.TOMLDecodeError, RecursionError):
         return {}
 
@@ -349,24 +353,50 @@ def _de_requirements(ruta: str, path: Path, archivos: dict[str, Path]) -> list[P
         return leidos
     # Lo que instala quien usa una libreria va en su `pyproject.toml` o su
     # `setup.py`; el `requirements.txt` es para quien la programa. Salvo lo que
-    # el codigo usa y el paquete no declara: eso si llega a quien lo instala.
-    declarado = _normalizado(" ".join(leer_texto(archivos[n]) for n in _DECLARAN if n in archivos))
+    # el codigo usa: esa es la version con la que se prueba y se recomienda.
+    # Que el paquete lo declare no lo cambia, o bastaria nombrarlo para esconderlo.
     usado = _importado(archivos)
+    conocidos = {_modulo(p.name) for p in leidos + _declarados(archivos)}
+    propios = {parte.lower() for ruta in archivos for parte in PurePosixPath(ruta).with_suffix("").parts}
+    # Lo que se importa y no se llama como ningun paquete: `git` es de `gitpython`.
+    sin_dueno = {
+        m for m in usado - conocidos - propios - {m.lower() for m in sys.stdlib_module_names} if len(m) > 2
+    }
 
-    def se_declara(p: Paquete) -> bool:
-        return re.search(rf"(?<![a-z0-9-]){re.escape(_normalizado(p.name))}(?![a-z0-9-])", declarado) is not None
+    def se_usa(p: Paquete) -> bool:
+        junto = _normalizado(p.name).replace("-", "")
+        return _modulo(p.name) in usado or any(m.replace("_", "") in junto for m in sin_dueno)
 
-    return [replace(p, dev=_modulo(p.name) not in usado or se_declara(p)) for p in leidos]
+    return [replace(p, dev=not se_usa(p)) for p in leidos]
 
 
-_DECLARAN = ("pyproject.toml", "setup.py", "setup.cfg")
-_IMPORTA = re.compile(r"^[ \t]*(?:from[ \t]+(\w+)|import[ \t]+([\w., \t]+))", re.MULTILINE)
+def _declarados(archivos: dict[str, Path]) -> list[Paquete]:
+    """Lo que el propio paquete dice que instala."""
+    lista = _de_pyproject("pyproject.toml", archivos["pyproject.toml"], archivos) if "pyproject.toml" in archivos else []
+    for nombre in ("setup.py", "setup.cfg"):
+        if nombre in archivos:
+            # Cada nombre va en su linea o entre comillas.
+            trozos = re.split(r"[\n'\"]", _sin_comentarios(leer_texto(archivos[nombre])))
+            lista += [p for p in (_de_requisito(t, dev=False, archivo=nombre) for t in trozos) if p]
+    return lista
+
+
+def _sin_comentarios(texto: str) -> str:
+    return re.sub(r"#[^\n]*", "", texto)
+
+
+# La linea entera: en la documentacion hay frases que empiezan por `from the`.
+_IMPORTA = re.compile(
+    r"^[ \t]*(?:from[ \t]+(\w+)[\w.]*[ \t]+import\b"
+    r"|import[ \t]+(\w[\w.]*(?:[ \t]+as[ \t]+\w+)?(?:[ \t]*,[ \t]*\w[\w.]*(?:[ \t]+as[ \t]+\w+)?)*)[ \t]*(?:[#;\\\\].*)?\r?$)",
+    re.MULTILINE,
+)
 # Los que se instalan con un nombre y se importan con otro.
 _MODULOS = {
     "pyyaml": "yaml", "pillow": "pil", "beautifulsoup4": "bs4", "scikit-learn": "sklearn", "pyjwt": "jwt",
     "python-jose": "jose", "pycryptodome": "crypto", "opencv-python": "cv2", "python-dateutil": "dateutil",
     "djangorestframework": "rest_framework", "psycopg2-binary": "psycopg2", "mysqlclient": "mysqldb",
-    "python-multipart": "multipart", "protobuf": "google",
+    "python-multipart": "multipart", "protobuf": "google", "pymupdf": "fitz", "scikit-image": "skimage",
 }
 
 

@@ -37,7 +37,7 @@ _EJECUTA_PRUEBAS = re.compile(
 # Compila saltandose las pruebas a proposito.
 _SIN_PRUEBAS = re.compile(r"^.*(?:-dskiptests(?!=false)|-dmaven\.test\.skip(?!=false)|\s-x\s+\S*test).*$", re.MULTILINE)
 # La misma prueba en varias versiones o sistemas.
-_MATRIZ = re.compile(r"^\s*(matrix|parallel)\s*:", re.MULTILINE)
+_MATRIZ = re.compile(r"^[ \t]*(matrix|parallel)[ \t]*:", re.MULTILINE)
 LINT_KEYWORDS = ("lint", "eslint", "ruff", "flake8", "rubocop", "golangci", "prettier", "black")
 DEPLOY_KEYWORDS = ("deploy", "publish", "release", "docker push", "vercel", "netlify",
                    "kubectl", "helm", "terraform apply")

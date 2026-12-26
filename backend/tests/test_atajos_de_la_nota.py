@@ -12,6 +12,7 @@ from app.analyzers.repository.security_basics import _con_valores_reales
 from app.analyzers.repository.structure import StructureAnalyzer
 from app.analyzers.repository.tests_analyzer import TestsAnalyzer
 from app.analyzers.repository.tipo_de_proyecto import es_libreria
+from app.services.analysis_service import ANALYZERS
 from app.services.arreglos import regla_para
 from app.services.comprobaciones import sin_comprobar
 
@@ -52,7 +53,7 @@ def test_una_libreria_de_verdad_lo_sigue_siendo(tmp_path):
     assert es_libreria(tmp_path) is True
 
 
-def test_lo_que_una_libreria_usa_sin_declararlo_cuenta(tmp_path):
+def test_lo_que_una_libreria_usa_cuenta_lo_declare_o_no(tmp_path):
     _escribir(tmp_path, {
         "pyproject.toml": PAQUETE,
         "x/__init__.py": "import os, yaml\nfrom flask import request\n",
@@ -60,7 +61,29 @@ def test_lo_que_una_libreria_usa_sin_declararlo_cuenta(tmp_path):
         "requirements.txt": "PyYAML==5.1\nflask==2.0.0\ncryptography==41.0.0\n",
     })
     dev = {p.name: p.dev for p in recoger_paquetes(tmp_path) if p.archivo == "requirements.txt"}
-    assert dev == {"PyYAML": False, "flask": True, "cryptography": True}
+    assert dev == {"PyYAML": False, "flask": False, "cryptography": True}
+
+
+@pytest.mark.parametrize(
+    "requisito,importa",
+    [("django==2.2.0", "django"), ("gitpython==3.1.0", "git"), ("python-slugify==1.0", "slugify"), ("Pillow==8.0.0", "PIL")],
+)
+@pytest.mark.parametrize("nombrarlo", ["", "# {}\n", 'keywords = ["{}"]\n'])
+def test_nombrar_un_paquete_no_esconde_sus_vulnerabilidades(tmp_path, requisito, importa, nombrarlo):
+    _escribir(tmp_path, {
+        "pyproject.toml": PAQUETE + nombrarlo.format(requisito.split("==")[0]),
+        "x/__init__.py": f"import {importa}\n", "requirements.txt": f"{requisito}\nblack==24.1.0\n",
+    })
+    dev = {p.name: p.dev for p in recoger_paquetes(tmp_path) if p.archivo == "requirements.txt"}
+    assert dev == {requisito.split("==")[0]: False, "black": True}
+
+
+def test_las_frases_de_la_documentacion_no_son_importaciones(tmp_path):
+    _escribir(tmp_path, {
+        "pyproject.toml": PAQUETE, "x/__init__.py": '"""Lo hereda\nfrom the server\nimport mock data\n"""\n',
+        "requirements.txt": "theano==1.0\nmock==4.0\n",
+    })
+    assert all(p.dev for p in recoger_paquetes(tmp_path) if p.archivo == "requirements.txt")
 
 
 # --- una clave real es critica se llame como se llame ---
@@ -84,6 +107,20 @@ def test_lo_que_una_libreria_usa_sin_declararlo_cuenta(tmp_path):
         ("NEXT_PUBLIC_MAPS_KEY=9f8a7b6c5d4e3f2a", False),
         ("GOOGLE_APPLICATION_CREDENTIALS=./claves/cuenta1.json", False),
         ("COMMIT=9f8a7b6c5d4e3f2a", False),
+        # Hablan de la clave, pero no la llevan.
+        ("COOKIE_DOMAIN=tienda24.example.com", False),
+        ("AUTH0_DOMAIN=dev-ab12cd34.us.auth0.com", False),
+        ("AUTH0_CLIENT_ID=aB3dE5fG7hJ9kL1mN3pQ", False),
+        ("AUTH_HOST=auth2.tienda24.example.com", False),
+        ("CACHE_KEY_PREFIX=tienda24_prod", False),
+        ("CACHE_KEY=tienda24_produccion", False),
+        ("JWT_TOKEN_EXPIRES_IN=15 minutes", False),
+        ("STRIPE_KEY=" + "pk_live_" + "51H8abcDEF2ghi", False),
+        # Pero si el valor es una clave, el nombre no la salva.
+        ("STRIPE_KEY=" + "sk_live_" + "51H8abcDEF2ghi", True),
+        ("API_TOKEN_NAME=q83vEjRWeJASNFZ4", True),
+        ("DATABASE_URL=postgres://ana:Xk29vRq8zLm@db.tienda.com/t", True),
+        ("DATABASE_URL=postgres://postgres:postgres@localhost/t", False),
     ],
 )
 def test_las_claves_de_un_env_se_reconocen_por_el_nombre_o_por_el_valor(tmp_path, linea, real):
@@ -130,7 +167,14 @@ def test_el_informe_dice_que_no_se_miro_el_codigo_de_terceros():
 # --- un archivo de prueba tiene que comprobar algo ---
 
 
-@pytest.mark.parametrize("texto", ["", "# assert\n", "def test_a():\n    pass\n", "import pytest\nfrom x import check\n"])
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "", "# assert\n", "def test_a():\n    pass\n", "import pytest\nfrom x import check\n", "check = 1\n",
+        "def test_a():\n    assert True\n", "def test_a():\n    print('bien')\n", "ayuda = 'def test_a(): assert x'\n",
+        "@pytest.fixture\ndef testapp():\n    yield crear()\n",
+    ],
+)
 def test_las_pruebas_que_no_comprueban_nada_no_cuentan(tmp_path, texto):
     _escribir(tmp_path, {"app.py": "x = 1\n", **{f"tests/test_{i}.py": texto for i in range(7)}})
     r = TestsAnalyzer().analyze(tmp_path)
@@ -144,6 +188,12 @@ def test_las_pruebas_que_no_comprueban_nada_no_cuentan(tmp_path, texto):
     "ruta,texto",
     [
         ("tests/test_a.py", "def test_a():\n    with pytest.raises(ValueError):\n        f()\n"),
+        ("tests/test_b.py", "class TestA:\n    def test_a(self):\n        if f() != 2:\n            raise Exception('mal')\n"),
+        ("tests/test_c.py", "def test_no_se_cae():\n    crear_app()\n"),
+        ("src/App.test.js", "it('se dibuja', () => {\n  render(<App />);\n});\n"),
+        ("b.test.ts", "it.runIf(x)('a', async () => {\n  assert.strictEqual(a, b);\n});\n"),
+        ("test/b_test.rb", "class A < Minitest::Test\n  def test_a\n    assert_equal 1, f\n  end\nend\n"),
+        ("tests/BTest.php", "<?php\nfunction testA() {\n  $this->visita('/');\n}\n"),
         ("a.test.ts", "it('suma', () => expect(1 + 1).toBe(2));\n"),
         ("test/a.js", "const t = require('tap');\nt.equal(1, 1);\n"),
         ("cypress/a.cy.js", "cy.get('h1');\n"),
@@ -160,7 +210,38 @@ def test_las_pruebas_de_cada_lenguaje_se_reconocen(tmp_path, ruta, texto):
     assert TestsAnalyzer().analyze(tmp_path).metrics["test_file_count"] == 1
 
 
+@pytest.mark.parametrize(
+    "ruta,texto",
+    [
+        ("a.test.js", "const check = 1;\n"), ("b.test.js", "it('nada', () => {});\n"),
+        ("c.test.js", "test.todo('algun dia');\n"), ("d_test.go", "func TestA(t *testing.T) {\n}\n"),
+        ("src/test/java/BTest.java", "class BTest { @Test void a() { } }\n"), ("spec/b_spec.rb", "it 'nada' do\nend\n"),
+    ],
+)
+def test_una_palabra_suelta_o_una_prueba_vacia_no_cuentan(tmp_path, ruta, texto):
+    _escribir(tmp_path, {ruta: texto})
+    assert TestsAnalyzer().analyze(tmp_path).metrics["test_file_count"] == 0
+
+
 # --- un archivo preparado no puede ocupar el analisis entero ---
+
+
+@pytest.mark.parametrize(
+    "texto",
+    ["\n" * 200_000, "from a" + ".a" * 100_000, "a=" * 100_000, "assert" * 30_000, "require\n" * 25_000, "-" * 200_000,
+     "K=" + "://a:" * 40_000],
+    ids=["lineas-vacias", "import-largo", "iguales", "palabra-larga", "require", "guiones", "direcciones"],
+)
+def test_ningun_analizador_se_atasca_ni_se_cae(tmp_path, texto):
+    nombres = ("tests/test_a.py", "a_test.go", "a.test.js", "app.py", "lib.js", ".env", ".github/workflows/ci.yml",
+               "requirements.txt", "pyproject.toml", "setup.py")
+    _escribir(tmp_path, dict.fromkeys(nombres, texto))
+    analizadores = [a for a in ANALYZERS if a.name not in ("secrets_scan", "code_patterns", "dependencies")]
+    inicio = time.perf_counter()
+    for analizador in analizadores:
+        analizador.analyze(tmp_path)
+    recoger_paquetes(tmp_path)
+    assert time.perf_counter() - inicio < 15
 
 
 @pytest.mark.parametrize(

@@ -5,6 +5,7 @@ metricas crudas mas hallazgos concretos con evidencia. Ninguno ejecuta codigo
 del repositorio: solo leen archivos.
 """
 
+import ast
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -76,6 +77,25 @@ def leer_texto(path: Path, tope: int = MAX_BYTES_POR_ARCHIVO) -> str:
     codificacion = "utf-16" if crudo.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
     # `replace` tambien cubre el caracter partido por la mitad al cortar.
     return crudo.decode(codificacion, errors="replace")
+
+
+# Nadie escribe una linea asi a mano. Con una de 300 KB, el interprete de Python
+# y el de TOML pueden tardar minutos solo en decir que esta mal.
+MAX_CARACTERES_DE_UNA_LINEA = 20_000
+
+
+def tiene_lineas_enormes(texto: str) -> bool:
+    return any(len(linea) > MAX_CARACTERES_DE_UNA_LINEA for linea in texto.split("\n"))
+
+
+def arbol_de_python(texto: str) -> ast.Module | None:
+    """El codigo segun su propia gramatica, o nada si no se puede leer. No lo ejecuta."""
+    if tiene_lineas_enormes(texto):
+        return None
+    try:
+        return ast.parse(texto)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
 
 
 def es_archivo_del_repositorio(path: Path, repo_dir: Path) -> bool:
