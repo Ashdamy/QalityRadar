@@ -31,7 +31,7 @@ _TRY = re.compile(
 )
 # Capturas que se tragan el error sin hacer nada: el fallo desaparece sin
 # rastro, que es peor que no capturarlo.
-_SILENT_JS = re.compile(r"catch\s*(\([^)]*\))?\s*\{\s*\}")
+_SILENT_JS = re.compile(r"catch\s*+(\([^)]{0,300}+\)\s*+)?\{\s*+\}")
 # Lo que atrapa cualquier cosa. Ignorar una excepcion concreta es una decision.
 _GENERICAS = {"Exception", "BaseException"}
 

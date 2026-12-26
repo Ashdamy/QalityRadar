@@ -30,9 +30,9 @@ _EJECUTA_PRUEBAS = re.compile(
     # `npm run test-ci`, `pnpm test:unit`, `npm t`
     r"|\b(npm|yarn|pnpm|bun|deno|composer|uv|poetry|hatch|rake|task|just)( run)? (ci-)?(test|t\b)"
     r"|\b(go|cargo|dotnet|swift|mix|flutter) (\S+ )?test"
-    r"|\bmake \S*(test|check|ci)\b"
-    r"|\b(mvn|mvnw|gradle|gradlew)\b[^\n]*\b(test|check|verify|build|install|package)\b"
-    r"|\bscripts?/\S*test"
+    r"|\bmake \S{0,200}(test|check|ci)\b"
+    r"|\b(mvn|mvnw|gradle|gradlew)\b[^\n]{0,500}\b(test|check|verify|build|install|package)\b"
+    r"|\bscripts?/\S{0,200}test"
 )
 # Compila saltandose las pruebas a proposito.
 _SIN_PRUEBAS = re.compile(r"^.*(?:-dskiptests(?!=false)|-dmaven\.test\.skip(?!=false)|\s-x\s+\S*test).*$", re.MULTILINE)

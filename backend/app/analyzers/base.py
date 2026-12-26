@@ -6,6 +6,7 @@ del repositorio: solo leen archivos.
 """
 
 import ast
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,19 +80,22 @@ def leer_texto(path: Path, tope: int = MAX_BYTES_POR_ARCHIVO) -> str:
     return crudo.decode(codificacion, errors="replace")
 
 
-# Nadie escribe una linea asi a mano. Con una de 300 KB, el interprete de Python
-# y el de TOML pueden tardar minutos solo en decir que esta mal.
-MAX_CARACTERES_DE_UNA_LINEA = 20_000
-
-
-def tiene_lineas_enormes(texto: str) -> bool:
-    return any(len(linea) > MAX_CARACTERES_DE_UNA_LINEA for linea in texto.split("\n"))
+_PREFIJO_F = re.compile(r"\b(?:[fF]([rR]?)|([rR])[fF])(?=[\"'])")
+_NOMBRE_SIN_FIN = re.compile(r"(?:\.[\s\\]*+\w++(?:[\s\\]*+(?=\.))?+){200,}+")
+# Un archivo de 1 MB con mil `f"{a}"` no llega; el triple tarda ya segundos.
+_COSTE_MAXIMO = 1_000_000_000
 
 
 def arbol_de_python(texto: str) -> ast.Module | None:
-    """El codigo segun su propia gramatica, o nada si no se puede leer. No lo ejecuta."""
-    if tiene_lineas_enormes(texto):
-        return None
+    """El codigo segun su propia gramatica, o nada si no se puede leer. No lo ejecuta.
+
+    Dos cosas atascan al interprete durante minutos: miles de `f"{a}"` y un
+    nombre `a.a.a...` sin fin. Se simplifican en vez de saltarse el archivo, o
+    bastaria una de ellas para esconder todos sus defectos.
+    """
+    if texto.count("{") * len(texto) > _COSTE_MAXIMO:
+        texto = _PREFIJO_F.sub(r"\1\2", texto)
+    texto = _NOMBRE_SIN_FIN.sub(".a", texto)
     try:
         return ast.parse(texto)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
