@@ -127,7 +127,7 @@ La completitud solo puntúa si de verdad se escaneó código. La **corrección f
 
 | Subcaracterística (2023) | Qué observamos | Puntos |
 |---|---|---|
-| **Ausencia de fallos** (55) · *la "madurez" de 2011* | Existen tests | 12 |
+| **Ausencia de fallos** (55) · *la "madurez" de 2011* | Existen tests que comprueban algo | 12 |
 | | Proporción de tests frente a código (por tramos) | hasta 21 |
 | | Hay tests de integración | 12 |
 | | Hay tests end-to-end | 10 |
@@ -163,7 +163,7 @@ La **disponibilidad** solo se puede medir sobre un sistema en ejecución.
 | **Reusabilidad** | — | *sin medir* |
 | **Capacidad de prueba** (25) | Archivos de prueba por cada archivo de código (por tramos) | hasta 25 |
 
-Medir la reusabilidad exigiría un grafo de dependencias entre módulos. La capacidad de prueba es una estimación: cuenta las pruebas que hay, no lo que cubren. Los máximos se reparten para que sumen 100.
+Medir la reusabilidad exigiría un grafo de dependencias entre módulos. La capacidad de prueba es una estimación: cuenta las pruebas que hay, no lo que cubren. Un archivo de pruebas solo cuenta si comprueba algo o tiene una prueba que ejecuta algo (`pruebas.py`): ni los vacíos, ni los de apoyo, ni los que solo nombran una palabra como `check` suman, tampoco en fiabilidad. No se ejecuta nada, así que no se sabe si la prueba es buena. Los máximos se reparten para que sumen 100.
 
 ### Con métricas de SonarCloud
 
@@ -182,7 +182,7 @@ En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar
 - La deuda técnica (`sqale_index`) se enseña en días y horas (SonarCloud cuenta días de 8 horas); puntúa su calificación, no el total, que también depende del tamaño.
 - La nota global se recalcula con los mismos pesos y el mismo techo por hallazgos graves. Las métricas propias se conservan: volver a importar sustituye lo importado, no lo medido.
 - Cada subcaracterística lleva su origen: **SonarCloud**, **QalitiRadar** (medido aquí), **Estimado** (aproximación por señales indirectas) o **Sin medir**.
-- Solo en análisis de repositorio (no en los de URL ni combinados) y solo en los que ya tienen desglose por subcaracterística.
+- Solo en análisis de repositorio (no en los de URL ni combinados) y solo en los puntuados con la versión actual del método: repuntuar una parte de uno antiguo mezclaría dos fórmulas.
 
 **Cobertura de lenguajes.** El análisis de la calidad del código (funciones, comentarios, anidamiento, tipos, duplicación) solo entiende **Python, JavaScript y TypeScript**; el de estructura (tamaño de archivos, carpetas, linter) ve todos. En un repositorio en Java, Go, Ruby o Rust, buena parte de la mantenibilidad sale entonces de una porción pequeña del código. No se amplía el soporte, pero se hace visible:
 
@@ -196,7 +196,7 @@ En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar
 
 | Subcaracterística (2023) | Qué observamos | Puntos |
 |---|---|---|
-| **Confidencialidad** (50) | Sin archivos de credenciales versionados | 14 |
+| **Confidencialidad** (50) | Sin archivos de credenciales versionados (críticos si alguna clave parece real, por su nombre o por su valor) | 14 |
 | | Sin credenciales escritas en el código | 10 |
 | | `.gitignore` protege los `.env` | 6 |
 | | Gitleaks no encuentra secretos (solo si llegó a ejecutarse) | 20 |
@@ -208,7 +208,7 @@ En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar
 
 Lo que un escáner no llega a ejecutar no acredita nada: si Gitleaks falla o la consulta a OSV no responde, esos puntos no se dan. La versión de cada dependencia se toma del fichero de bloqueo (npm, Yarn, pnpm, Bun, Poetry, uv, PDM y Pipenv), en cualquier carpeta; si no se conoce la de al menos la mitad, tampoco se dan. Las herramientas de desarrollo vulnerables se avisan, pero no restan. La **resistencia** sí se mide en el modo URL, sobre la aplicación desplegada.
 
-**Fallos en el código.** Las reglas son propias (`analyzer/reglas`): Python, JavaScript y TypeScript, PHP, Java y Go. Un fallo está **confirmado** cuando se siguió el dato desde la petición hasta el punto peligroso, dentro de un mismo archivo. Los de inyección SQL, ejecución de comandos o de código y deserialización son **críticos**; los demás confirmados, **altos**. Todo lo que no se pudo seguir es una sospecha: avisa, pero no limita la nota. Las redirecciones abiertas son siempre una sospecha, porque suelen llevar una validación propia que no se reconoce. Las pruebas no cuentan; lo confirmado en ejemplos o documentación se avisa sin quitar nota. Las carpetas `vendor`, `dist` y `build` solo se miran si tienen código que pueda atender peticiones, y se omite el `vendor` que generan Go y Composer.
+**Fallos en el código.** Las reglas son propias (`analyzer/reglas`): Python, JavaScript y TypeScript, PHP, Java y Go. Un fallo está **confirmado** cuando se siguió el dato desde la petición hasta el punto peligroso, dentro de un mismo archivo. Los de inyección SQL, ejecución de comandos o de código y deserialización son **críticos**; los demás confirmados, **altos**. Todo lo que no se pudo seguir es una sospecha: avisa, pero no limita la nota. Las redirecciones abiertas son siempre una sospecha, porque suelen llevar una validación propia que no se reconoce. Las pruebas no cuentan; lo confirmado en ejemplos o documentación se avisa sin quitar nota. Las carpetas `vendor`, `dist` y `build` solo se miran si tienen código que pueda atender peticiones, y de `vendor` se omiten los paquetes que instalaron Go o Composer, según su propia lista. El informe dice cuántos son: tampoco se buscan vulnerabilidades en ellos, porque no leemos `go.mod` ni `composer.lock`.
 
 *Limitaciones declaradas:* no se siguen datos entre archivos, y una validación escrita a mano antes del punto peligroso no se reconoce. Un archivo de más de 1 MB no se analiza: el informe lo dice, da solo la mitad de esos puntos y el veredicto queda provisional. Si Semgrep no llega a ejecutarse se puntúa buscando `eval` y SQL concatenado en el texto (12 puntos cada uno), el informe lo dice, el veredicto queda provisional y esa nota no se compara con una que sí lo tuvo.
 
@@ -282,7 +282,7 @@ Cada dimensión parte de **cero**. Nunca se acredita calidad que no se haya comp
 - Lo que **no se mide** no puntúa ni 0 ni 100: se **excluye** de la nota y se marca "sin medir". Así se tratan las subcaracterísticas que la norma define y aquí no se comprueban. La diferencia con el punto anterior es que ahí sí se miró.
 - La *ausencia* de un problema solo suma si de verdad se escanearon archivos. "No tiene credenciales expuestas" sin haber leído ningún archivo no es un mérito, es desconocimiento.
 
-- Lo que **no aplica** al proyecto, o no se sabe medir en su lenguaje, tampoco cuenta: sale de la suma y la característica se reparte entre los demás criterios. A una **librería** (algo que otros instalan) no se le pide contenedor, `.env.example`, lockfile, migraciones, registro ni pruebas end-to-end. Si hay duda de que lo sea, se trata como aplicación (`tipo_de_proyecto.py`).
+- Lo que **no aplica** al proyecto, o no se sabe medir en su lenguaje, tampoco cuenta: sale de la suma y la característica se reparte entre los demás criterios. A una **librería** (algo que otros instalan) no se le pide contenedor, `.env.example`, lockfile, migraciones, registro ni pruebas end-to-end. Si hay duda de que lo sea, se trata como aplicación (`tipo_de_proyecto.py`): un `pyproject.toml` de paquete no basta si el proyecto monta una web o tiene en la raíz un guion que se ejecuta.
 - Las dependencias declaradas en un formato que no sabemos leer (`go.mod`, `pom.xml`, `Cargo.toml`…) no restan. No declararlas, sí.
 
 Esto corrige el modelo original, que restaba penalizaciones desde 100 y por tanto premiaba la ausencia de evidencia: un repositorio con un solo archivo y sin nada más sacaba 87/100.
@@ -291,7 +291,7 @@ Esto corrige el modelo original, que restaba penalizaciones desde 100 y por tant
 
 Cada análisis guarda con qué versión de las rúbricas se puntuó (`METODO` en `scoring_service.py`). Dos notas de versiones distintas no se comparan.
 
-Las rúbricas se contrastan con 36 proyectos públicos (`backend/tests/calibracion`). La banda esperada de cada uno la puso otro modelo sin conocer la fórmula. Con el método 2, la nota cae dentro de la banda en 16 de 36 (8 con el anterior) y la correlación de orden es 0,87. Los ajustes se hicieron mirando esos mismos proyectos, así que no es una validación independiente.
+Las rúbricas se contrastan con 36 proyectos públicos (`backend/tests/calibracion`). La banda esperada de cada uno la puso otro modelo sin conocer la fórmula. Con el método 3, la nota cae dentro de la banda en 16 de 36 (igual que con el 2; con el 1 eran 8) y la correlación de orden es 0,88. Los ajustes se hicieron mirando esos mismos proyectos, así que no es una validación independiente.
 
 Donde más se desvía: proyectos pequeños o abandonados salen mejor de lo esperado, porque el abandono solo pone techo, y dos aplicaciones inseguras (`dvpwa` y `govwa`) se escapan porque su fallo cruza de un archivo a otro.
 
@@ -302,13 +302,13 @@ Encima de la nota, cada análisis terminado (repositorio, URL o combinado) lleva
 | Nivel | Condición |
 |---|---|
 | **No apto** | nota global < 40, o al menos un hallazgo **crítico** |
-| **Apto condicionado** | nota entre 40 y 59, o al menos un hallazgo **alto** |
-| **Apto** | nota ≥ 60 y ningún hallazgo alto ni crítico |
+| **Apto condicionado** | nota entre 40 y 59, o al menos un hallazgo **grave** |
+| **Apto** | nota ≥ 60 y ningún hallazgo grave ni crítico |
 | **No evaluable** | el análisis terminó sin nota: no hay código en los lenguajes que se reconocen, y no hay ningún hallazgo crítico |
 
 Si se cumplen varias condiciones gana la más grave. El veredicto se marca **provisional** cuando la confianza es menor del 50 % o el análisis lleva el aviso de *Cobertura parcial de lenguajes*: con tanto sin mirar, no se puede afirmar con la misma seguridad.
 
-Cada veredicto lista sus motivos en frases cortas ("Hay 1 hallazgo alto en Seguridad") y lleva siempre el texto fijo: *Indicador interno basado en ISO/IEC 25010. No constituye una certificación oficial.* Aparece en la interfaz, en el informe compartido y en la primera página del PDF.
+Cada veredicto lista sus motivos en frases cortas ("Hay 1 hallazgo grave en Seguridad") y lleva siempre el texto fijo: *Indicador interno basado en ISO/IEC 25010. No constituye una certificación oficial.* Aparece en la interfaz, en el informe compartido y en la primera página del PDF.
 
 ### Confianza y comprobaciones pendientes
 

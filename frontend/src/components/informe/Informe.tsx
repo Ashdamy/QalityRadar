@@ -14,7 +14,7 @@ import estilos from "@/components/informe/informe.module.css";
 import { ApiError, downloadAnalysisReport, shareAnalysis, type Analysis, type AnalysisDimension, type Arreglo } from "@/lib/api";
 import { COLOR_PROBLEMA, GRAVEDAD, unDecimal } from "@/lib/calificacion";
 import { esIndicadorDeSalud, nombreCorto, splitDimensionName } from "@/lib/dimensiones";
-import { esGrave, faltaEsencial, idsGraves, notasCon, puntosDe, simular } from "@/lib/simulacion";
+import { esGrave, faltaEsencial, idsGraves, loQueSube, notasCon, puntosDe, simular } from "@/lib/simulacion";
 
 const TIPO: Record<string, string> = {
   repository: "Repositorio",
@@ -58,6 +58,8 @@ interface Asunto {
   // Nulo si no se pudo mirar: entonces solo hay texto.
   arreglo: Arreglo | null;
   texto: string;
+  // Grave, o algo sin mirar que deja la nota en el aire.
+  importante: boolean;
 }
 
 function asuntosDe(analysis: Analysis): Asunto[] {
@@ -66,6 +68,7 @@ function asuntosDe(analysis: Analysis): Asunto[] {
     titulo: `Sin comprobar: ${c.label.toLowerCase()}`,
     arreglo: null,
     texto: c.detail,
+    importante: c.essential,
   }));
   if (analysis.coverage_notice) {
     faltan.push({
@@ -73,12 +76,19 @@ function asuntosDe(analysis: Analysis): Asunto[] {
       titulo: "Solo miramos una parte del código",
       arreglo: null,
       texto: analysis.coverage_notice,
+      importante: true,
     });
   }
-  return [
-    ...(analysis.fixes ?? []).map((a) => ({ id: a.id, titulo: a.title, arreglo: a, texto: "" })),
-    ...faltan,
-  ];
+  const problemas = (analysis.fixes ?? []).map((a) => ({
+    id: a.id,
+    titulo: a.title,
+    arreglo: a,
+    texto: "",
+    importante: esGrave(a),
+  }));
+  const todos = [...problemas, ...faltan];
+  // Lo que no se miró puede ser grave: no se deja para el final.
+  return [...todos.filter((a) => a.importante), ...todos.filter((a) => !a.importante)];
 }
 
 /** Por qué la nota no pasa de ahí aunque se arreglen otras cosas. */
@@ -172,6 +182,36 @@ function Frase({
       )}
       {resto}
     </>
+  );
+}
+
+const MAX_AVISOS = 3;
+
+/** Lo que no se pudo mirar, junto a la nota: sin ello la nota dice menos. */
+function SinMirar({ asuntos, onAbrir }: { asuntos: Asunto[]; onAbrir: (id: string) => void }) {
+  const faltan = asuntos.filter((a) => a.arreglo === null);
+  if (faltan.length === 0) return null;
+  const resto = faltan.length - MAX_AVISOS;
+  return (
+    <ul className="-mt-1 flex flex-col text-[15.5px] leading-[1.4]">
+      {faltan.slice(0, MAX_AVISOS).map((a) => (
+        <li key={a.id}>
+          <button
+            type="button"
+            onClick={() => onAbrir(a.id)}
+            className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-[4px] text-left text-[#f1c860] underline decoration-[#f1c860]/40 underline-offset-4 hover:decoration-[#f1c860] ${FOCO}`}
+          >
+            {/* El mismo pin hueco de la hilera. */}
+            <svg width="12" height="24" viewBox="0 0 12 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" className="shrink-0">
+              <circle cx="6" cy="6" r="4.6" />
+              <path d="M6 11v12" strokeDasharray="3 3" />
+            </svg>
+            {a.titulo}
+          </button>
+        </li>
+      ))}
+      {resto > 0 && <li className="pl-6 text-muted">y {resto} más, en la hilera de abajo</li>}
+    </ul>
   );
 }
 
@@ -374,6 +414,7 @@ function Panel({
   placa,
   posicion,
   puntos,
+  cuenta,
   resueltos,
   pendientes,
   siguiente,
@@ -391,7 +432,10 @@ function Panel({
   // La placa, si se tocó una que no tiene problemas.
   placa: Placa | undefined;
   posicion: { actual: number; total: number };
+  // Lo que sube cada uno ahora mismo.
   puntos: ReadonlyMap<string, number> | null;
+  // Si quitarlo sirve de algo, aunque sea junto con otros.
+  cuenta: (a: Arreglo) => boolean;
   resueltos: ReadonlySet<string>;
   pendientes: Arreglo[];
   siguiente: Arreglo | undefined;
@@ -428,14 +472,14 @@ function Panel({
         titulo={a.title}
         posicion={posicion}
         acciones={
-          suma(suyos) ? (
+          hecho || cuenta(a) ? (
             <>
               <button
                 type="button"
                 onClick={() => onResolver(a.id)}
                 className={hecho ? BOTON_SECUNDARIO : BOTON_PRINCIPAL}
               >
-                {hecho ? "Volver a ponerlo" : `Quitar este pin: +${unDecimal.format(suyos)}`}
+                {hecho ? "Volver a ponerlo" : `Quitar este pin${suma(suyos) ? `: +${unDecimal.format(suyos)}` : ""}`}
               </button>
               {hecho && siguiente && (
                 <button type="button" onClick={() => onAbrir(siguiente.id)} className={BOTON_PRINCIPAL}>
@@ -447,10 +491,12 @@ function Panel({
         }
       >
         <TextoDeArreglo arreglo={a} />
-        {!suma(suyos) && (
+        {!suma(suyos) && !hecho && !a.requires && (
           <p className="text-[14.5px] text-muted">
             {puntos
-              ? "Arreglarlo no suma puntos a la nota."
+              ? cuenta(a) && tope(pendientes)
+                ? `Quitar solo este no sube la nota. ${tope(pendientes)}`
+                : "Arreglarlo no suma puntos a la nota."
               : sinNota
                 ? "Como no hay nota, no calculamos cuánto sumaría."
                 : "No se puede calcular cuánto suma en este análisis. Si lo repites, quizá sí."}
@@ -493,7 +539,7 @@ function Panel({
             ? "No vimos problemas aquí, pero faltan comprobaciones importantes: no significa que esté todo bien."
             : placa.nota >= 99.5
               ? "Tiene todos los puntos."
-              : "No encontramos problemas concretos que arreglar. Abajo, en los aspectos de la norma, se ve qué le falta para el 100."}
+              : "No encontramos problemas concretos que arreglar. Abajo se ve qué le falta para el 100."}
       </p>
     </Detalle>
   );
@@ -545,10 +591,16 @@ export function Informe({
   const puntos = useMemo(
     () =>
       analysis.simulable && analysis.overall_score !== null
-        ? new Map(arreglos.map((a) => [a.id, puntosDe(analysis, a)]))
+        ? new Map(arreglos.map((a) => [a.id, loQueSube(analysis, a, resueltos)]))
         : null,
+    [analysis, arreglos, resueltos],
+  );
+  const alEmpezar = useMemo(
+    () => new Map(arreglos.map((a) => [a.id, loQueSube(analysis, a, new Set())])),
     [analysis, arreglos],
   );
+  // Con dos graves, quitar uno no sube nada y aun así hay que quitarlo.
+  const cuenta = (a: Arreglo) => puntos !== null && (suma(puntos.get(a.id)) || suma(puntosDe(analysis, a)) || esGrave(a));
   const simulacion = useMemo(() => simular(analysis, resueltos), [analysis, resueltos]);
   const notas = useMemo(() => notasCon(analysis, resueltos), [analysis, resueltos]);
   const nota = Math.round(simulacion.nota ?? 0);
@@ -577,13 +629,14 @@ export function Informe({
         titulo: a.title,
         color: COLOR_PROBLEMA[a.severity],
         puntos: puntos ? (puntos.get(a.id) ?? 0) : null,
+        alEmpezar: alEmpezar.get(a.id) ?? 0,
         hecho: resueltos.has(a.id),
       })),
   }));
 
   const pendientes = arreglos.filter((a) => !resueltos.has(a.id));
   // Los que no suman no se pueden quitar: seguir por ellos no llevaría a nada.
-  const siguiente = pendientes.find((a) => suma(puntos?.get(a.id))) ?? (resueltos.size === 0 ? pendientes[0] : undefined);
+  const siguiente = pendientes.find(cuenta) ?? (resueltos.size === 0 ? pendientes[0] : undefined);
   const posicion = elegido?.que === "asunto" ? asuntos.findIndex((a) => a.id === elegido.id) : -1;
   const asunto = asuntos[posicion];
   const placaElegida =
@@ -708,6 +761,7 @@ export function Informe({
     );
 
   const abierto = elegido !== null;
+  const ladoDelCodigo = analysis.analysis_type === "repository" || (combinado && lado === "codigo");
   const hayMas =
     (analysis.verdict?.motivos.length ?? 0) > 0 ||
     !!analysis.summary_text ||
@@ -752,6 +806,7 @@ export function Informe({
               <p className="max-w-[33ch] text-[19px] leading-[1.5] text-text/85 [text-wrap:pretty]">
                 <Frase analysis={analysis} resueltos={resueltos} nota={nota} />
               </p>
+              <SinMirar asuntos={asuntos} onAbrir={abrir} />
 
               {(siguiente || resueltos.size > 0) && (
                 <div className="flex flex-wrap gap-3">
@@ -799,6 +854,7 @@ export function Informe({
                 placa={placas.find((p) => p.id === placaElegida)}
                 posicion={{ actual: posicion + 1, total: asuntos.length }}
                 puntos={puntos}
+                cuenta={cuenta}
                 resueltos={resueltos}
                 pendientes={pendientes}
                 siguiente={siguiente}
@@ -858,7 +914,7 @@ export function Informe({
           />
           {puntos && arreglos.length > 0 && (
             <p className="mt-8 max-w-[75ch] text-[14.5px] leading-[1.55] text-muted">
-              Cuanto más alto el pin, más sube la nota al quitarlo. Es una simulación: tu proyecto no cambia.{" "}
+              Cuanto más alto el pin, más sube la nota al quitarlo ahora. Es una simulación: tu proyecto no cambia.{" "}
               {tope(pendientes)}
             </p>
           )}
@@ -878,7 +934,8 @@ export function Informe({
               key={lado}
               caracteristicas={deEsteLado.filter((d) => medida(d.name))}
               sinMirar={analysis.unchecked ?? []}
-              delCodigo={analysis.analysis_type === "repository" || (combinado && lado === "codigo")}
+              arreglos={ladoDelCodigo ? arreglos : []}
+              delCodigo={ladoDelCodigo}
               donde={combinado ? (lado === "codigo" ? "en el código" : "en producción") : undefined}
               selector={selectorDeLado("en los aspectos")}
             />

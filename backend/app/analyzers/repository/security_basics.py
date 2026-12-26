@@ -16,7 +16,9 @@ import ast
 import re
 from pathlib import Path
 
-from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
+from app.analyzers.base import (
+    AnalyzerResult, FindingData, arbol_de_python, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto,
+)
 from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio
 from app.analyzers.repository.tipo_de_proyecto import es_libreria, se_espera_lockfile
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
@@ -87,18 +89,10 @@ _PARECE_SQL = re.compile(_INICIO_SQL)
 _EMPIEZA_POR_SQL = re.compile(rf"\s*{_INICIO_SQL}")
 
 
-def _arbol(text: str) -> ast.AST | None:
-    """Python si se puede leer con su propia gramatica. Parsea sin ejecutar."""
-    try:
-        return ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return None
-
-
 def _ejecuta_texto(path: Path, text: str) -> bool:
     if not _DANGEROUS_EXEC.search(text):
         return False
-    tree = _arbol(text) if path.suffix.lower() == ".py" else None
+    tree = arbol_de_python(text) if path.suffix.lower() == ".py" else None
     if tree is None:
         # Ni los comentarios ni la documentacion ejecutan nada.
         return any(
@@ -120,7 +114,7 @@ def _es_eval_de_python(node: ast.AST) -> bool:
 
 def _concatena_sql(path: Path, text: str) -> bool:
     if path.suffix.lower() == ".py" and _PARECE_SQL.search(text):
-        tree = _arbol(text)
+        tree = arbol_de_python(text)
         if tree is not None:
             return any(_une_sql_con_variables(node) for node in ast.walk(tree))
     return _SQL_CONCAT.search(text) is not None
@@ -153,9 +147,33 @@ def _es_fijo(node: ast.AST) -> bool:
 COMMITTED_SECRET_FILES = (".env", ".env.local", ".env.production", "credentials.json", "id_rsa")
 
 
-_VALOR_SECRETO = re.compile(
-    r"^\s*(?:export\s+)?\w*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE|ACCESS_KEY|DSN)\w*\s*=[ \t]*(.*)$",
-    re.IGNORECASE | re.MULTILINE,
+# Sin `\s*` tras `^`: con miles de lineas vacias no acabaria nunca.
+_ASIGNACION = re.compile(r"^[ \t]*(?:export[ \t]+)?([\w.\-]+)[ \t]*=[ \t]*(.*)$", re.MULTILINE)
+# Ninguna clave es mas larga, y el resto lo puede escribir cualquiera.
+_MAX_VALOR = 5_000
+_NOMBRE_SECRETO = re.compile(r"SECRET|PASSWORD|PASSWD|TOKEN|API_?KEY|PRIVATE|ACCESS_KEY|DSN", re.IGNORECASE)
+# Las palabras del nombre: `DB_PASS` y `dbPass` son lo mismo, y `PASSPORT_ID` no.
+_PALABRAS = re.compile(r"[A-ZÑ]+(?![a-zñ])|[A-ZÑ]?[a-zñ]+")
+_DE_CLAVE = {"pass", "pwd", "pw", "passphrase", "contrasena", "contraseña", "clave"}
+# Estas tambien nombran cosas que no son secretas (`CACHE_KEY=usuarios`): solo
+# cuentan si el valor parece generado al azar.
+_QUIZA_DE_CLAVE = {"key", "auth", "credential", "credentials", "salt", "cookie", "webhook", "signature"}
+_PUBLICAS = {"public", "publishable", "site", "pub"}
+# Si el nombre acaba asi, habla de la clave y no la contiene: `COOKIE_DOMAIN`,
+# `CACHE_KEY_PREFIX`, `TOKEN_EXPIRES`.
+_DESCRIBE = {
+    "domain", "prefix", "suffix", "name", "id", "url", "uri", "host", "port", "path", "file", "dir", "header", "ttl",
+    "expires", "expire", "expiry", "expiration", "in", "age", "timeout", "lifetime", "minutes", "seconds", "hours", "days",
+    "algorithm", "alg", "issuer", "audience", "type", "enabled", "disabled", "required", "size", "length", "version",
+    "region", "endpoint", "email", "user", "username", "samesite", "secure", "limit", "scope", "scopes", "callback",
+    "redirect", "rounds", "driver", "provider", "method", "mode",
+}
+# Hechas para ir en el navegador: Stripe, Clerk, Mapbox y PostHog.
+_CLAVE_PUBLICA = re.compile(r"pk_(?:live|test)_|pk\.eyJ|phc_")
+_SERVIDOR = re.compile(r"\.?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?")
+# Con estos comienzos es una clave se llame como se llame la variable.
+_CLAVE_CONOCIDA = re.compile(
+    r"(?:sk|rk)_live_|gh[pousr]_\w{20}|github_pat_|glpat-|AKIA[0-9A-Z]{16}|xox[abprs]-|SG\.[\w-]{16}|sk-[\w-]{20}|-----BEGIN"
 )
 # El valor entero tiene que ser de relleno: que contenga `change` no basta.
 _VALOR_DE_RELLENO = re.compile(
@@ -165,7 +183,7 @@ _VALOR_DE_RELLENO = re.compile(
     re.IGNORECASE,
 )
 # `postgres://usuario:clave@servidor`: la clave va dentro de la direccion.
-_CLAVE_EN_URL = re.compile(r"^[^#\n]*=.*?://[^:/\s@]*:([^@\s]+)@", re.MULTILINE)
+_CLAVE_EN_URL = re.compile(r"://[^:/\s@]*:([^@\s]+)@")
 
 
 def _valor(texto: str) -> str:
@@ -175,15 +193,49 @@ def _valor(texto: str) -> str:
     return entre_comillas[2].strip() if entre_comillas else re.split(r"(?:^|\s)#", texto)[0].strip()
 
 
+def _parece_al_azar(valor: str) -> bool:
+    """`q83vEjRWeJAS` si; `tienda24_prod`, una ruta o una direccion, no."""
+    if len(valor) < 12 or valor.startswith(("/", ".", "~")) or "://" in valor or re.search(r"\s", valor):
+        return False
+    if _SERVIDOR.fullmatch(valor):
+        return False
+    # En lo que escribe una persona, las cifras van juntas; al azar, salteadas.
+    return any(
+        len(re.findall(r"(?<=[A-Za-z])[0-9]|(?<=[0-9])[A-Za-z]", trozo)) >= 3
+        for trozo in re.findall(r"[A-Za-z0-9]{8,}", valor.removeprefix("base64:"))
+    )
+
+
+def _es_secreto(nombre: str, valor: str) -> bool:
+    """Si esa linea de un `.env` filtra algo, por el nombre y por el valor."""
+    if _CLAVE_CONOCIDA.match(valor):
+        return True
+    if _VALOR_DE_RELLENO.fullmatch(valor) or _CLAVE_PUBLICA.match(valor):
+        return False
+    palabras = [p.lower() for p in _PALABRAS.findall(nombre)]
+    describe = bool(palabras) and palabras[-1] in _DESCRIBE
+    if describe and not _parece_al_azar(valor):
+        return False
+    # `PWD` a secas es la carpeta en la que se esta.
+    if _NOMBRE_SECRETO.search(nombre) or (_DE_CLAVE.intersection(palabras) and palabras != ["pwd"]):
+        return True
+    if describe or _PUBLICAS.intersection(palabras):
+        return False
+    return bool(_QUIZA_DE_CLAVE.intersection(palabras)) and _parece_al_azar(valor)
+
+
 def _con_valores_reales(repo_dir: Path, nombres: list[str]) -> bool:
     """False solo si son `.env` y ninguna clave tiene un valor que parezca real."""
     for nombre in nombres:
         if not nombre.startswith(".env") or not es_archivo_del_repositorio(repo_dir / nombre, repo_dir):
             return True
         texto = leer_texto(repo_dir / nombre)
-        valores = [_valor(v) for v in _VALOR_SECRETO.findall(texto)] + _CLAVE_EN_URL.findall(texto)
-        if any(not _VALOR_DE_RELLENO.fullmatch(v) for v in valores):
-            return True
+        for variable, valor in _ASIGNACION.findall(texto):
+            valor = _valor(valor[:_MAX_VALOR])
+            if _es_secreto(variable, valor):
+                return True
+            if any(not _VALOR_DE_RELLENO.fullmatch(clave) for clave in _CLAVE_EN_URL.findall(valor)):
+                return True
     return False
 
 

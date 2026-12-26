@@ -38,6 +38,8 @@ class Comprobacion:
 SECRETOS = "secrets_scan"
 FALLOS = "code_patterns"
 DEPENDENCIAS = "dependencies"
+# No es una comprobacion que falle: es codigo que se deja aparte a proposito.
+TERCEROS = "third_party_code"
 
 COMPROBACIONES: tuple[Comprobacion, ...] = (
     Comprobacion("structure", "maintainability", "code_file_count", "Estructura del proyecto"),
@@ -139,6 +141,14 @@ def sin_comprobar(metricas_por_dimension: dict[str, dict]) -> list[dict]:
             faltan.append(
                 {"id": c.id, "label": c.nombre, "essential": _es_esencial(c, metricas, hecha), "detail": _detalle(c, metricas)}
             )
+    paquetes = (metricas_por_dimension.get("security") or {}).get("third_party_packages", 0)
+    if paquetes:
+        cuantos = "un paquete instalado" if paquetes == 1 else f"{paquetes} paquetes instalados"
+        faltan.append({
+            "id": TERCEROS, "label": "Código de terceros", "essential": False,
+            "detail": f"No miramos el código de {cuantos} en la carpeta vendor, porque no es del proyecto. "
+                      "Tampoco sabemos leer sus versiones para buscar vulnerabilidades.",
+        })
     return sorted(faltan, key=lambda f: not f["essential"])
 
 
