@@ -40,6 +40,10 @@ FALLOS = "code_patterns"
 DEPENDENCIAS = "dependencies"
 # No es una comprobacion que falle: es codigo que se deja aparte a proposito.
 TERCEROS = "third_party_code"
+SIN_LEER = "unreadable_code"
+# Con mas de esta parte del codigo sin leer no se puede dar nada por apto: lo
+# que falta podria ser justo lo que esta mal.
+MAXIMO_SIN_LEER = 0.1
 
 COMPROBACIONES: tuple[Comprobacion, ...] = (
     Comprobacion("structure", "maintainability", "code_file_count", "Estructura del proyecto"),
@@ -149,7 +153,24 @@ def sin_comprobar(metricas_por_dimension: dict[str, dict]) -> list[dict]:
             "detail": f"No miramos el código de {cuantos} en la carpeta vendor, porque no es del proyecto. "
                       "Tampoco sabemos leer sus versiones para buscar vulnerabilidades.",
         })
+    ilegibles = _ilegibles(metricas_por_dimension)
+    if ilegibles:
+        n, nombres = ilegibles["count"], ", ".join(ilegibles["files"])
+        if n > len(ilegibles["files"]):
+            nombres += f" y {n - len(ilegibles['files'])} más"
+        faltan.append({
+            "id": SIN_LEER, "label": "Código que no se pudo leer",
+            "essential": ilegibles["share"] > MAXIMO_SIN_LEER,
+            "detail": ("No pudimos leer un archivo de Python" if n == 1 else f"No pudimos leer {n} archivos de Python")
+                      + f" ({nombres}): tiene un error de sintaxis o es de otra versión de Python. "
+                      "Sus problemas no salen en el informe.",
+        })
     return sorted(faltan, key=lambda f: not f["essential"])
+
+
+def _ilegibles(metricas_por_dimension: dict[str, dict]) -> dict | None:
+    cobertura = (metricas_por_dimension.get("maintainability") or {}).get("language_coverage") or {}
+    return cobertura.get("unreadable")
 
 
 def sin_comprobar_de(analysis, dimensions) -> list[dict]:
@@ -247,7 +268,8 @@ def confianza_del_repositorio(results: list[AnalyzerResult]) -> float:
         return 0.0
 
     cobertura = metricas.get("maintainability", {}).get("language_coverage") or {}
-    leido = cobertura.get("ratio", 1.0) * cobertura.get("read", 1.0)
+    ilegibles = _ilegibles(metricas) or {}
+    leido = cobertura.get("ratio", 1.0) * cobertura.get("read", 1.0) * (1 - ilegibles.get("share", 0.0))
 
     total = 0.0
     for dimension, peso in REPOSITORY_WEIGHTS.items():

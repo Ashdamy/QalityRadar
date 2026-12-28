@@ -66,6 +66,8 @@ class CodeQualityAnalyzer:
         annotatable_functions = 0
         nesting_files = 0
         content_hashes: dict[str, list[str]] = {}
+        # Los de Python que su gramatica rechaza, con sus lineas de codigo.
+        sin_leer: dict[str, int] = {}
         files_read = 0
 
         # Todo el codigo fuente por lenguaje, analizable o no: sin esto no hay
@@ -105,6 +107,8 @@ class CodeQualityAnalyzer:
 
             if suffix in PYTHON_EXTENSIONS:
                 stats = _analyse_python(text, display)
+                if not stats["readable"]:
+                    sin_leer[display] = stats["code_lines"]
             else:
                 stats = _analyse_javascript(text, display)
                 if suffix in OTROS_CON_LLAVES:
@@ -178,6 +182,14 @@ class CodeQualityAnalyzer:
                 # En un repositorio enorme solo se lee una muestra.
                 "read": round(min(1.0, MAX_FILES_TO_READ / analizables), 3) if analizables else 1.0,
             }
+            if sin_leer:
+                # Con sintaxis de otra version de Python o mal escritos: de sus
+                # funciones y sus errores no se sabe nada, y callarlo subia la nota.
+                metrics["language_coverage"]["unreadable"] = {
+                    "count": len(sin_leer),
+                    "files": sorted(sin_leer, key=sin_leer.get, reverse=True)[:5],
+                    "share": round(sum(sin_leer.values()) / code_lines, 3) if code_lines else 0.0,
+                }
             if cobertura < COBERTURA_MINIMA:
                 lista = ", ".join(f"{lang} ({n} archivos)" for lang, n in fuera.items())
                 findings.append(
@@ -271,6 +283,7 @@ def _analyse_python(text: str, display: str) -> dict:
     stats["code_lines"] = sum(1 for line in lines if line.strip())
 
     tree = arbol_de_python(text)
+    stats["readable"] = tree is not None
     if tree is None:
         return stats
 

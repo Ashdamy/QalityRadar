@@ -12,10 +12,9 @@ import ast
 import json
 import re
 import sys
-import tomllib
 from pathlib import Path, PurePath
 
-from app.analyzers.base import arbol_de_python, archivos_del_repositorio, leer_texto
+from app.analyzers.base import arbol_de_python, archivos_del_repositorio, leer_texto, tabla, tabla_de_toml
 from app.analyzers.repository.structure import EXTENSION_TO_LANGUAGE, IGNORED_DIRECTORIES
 
 MAX_FILES_TO_READ = 1000
@@ -117,13 +116,11 @@ def _package_json_declara(texto: str) -> bool:
 
 
 def _pyproject_declara(texto: str) -> bool:
-    try:
-        datos = tomllib.loads(texto)
-    except tomllib.TOMLDecodeError:
+    datos = tabla_de_toml(texto)
+    if datos is None:
         return True
-    proyecto = datos.get("project") or {}
-    herramientas = datos.get("tool") or {}
-    poetry = herramientas.get("poetry") or {}
+    proyecto = tabla(datos.get("project"))
+    poetry = tabla(tabla(datos.get("tool")).get("poetry"))
     if proyecto.get("dependencies") or proyecto.get("optional-dependencies") or datos.get("dependency-groups"):
         return True
     # `dynamic` las lee de otro sitio que aqui no se sigue.
@@ -131,7 +128,7 @@ def _pyproject_declara(texto: str) -> bool:
         return True
     if poetry.get("group") or poetry.get("dev-dependencies"):
         return True
-    return any(nombre.lower() != "python" for nombre in poetry.get("dependencies") or {})
+    return any(nombre.lower() != "python" for nombre in tabla(poetry.get("dependencies")))
 
 
 def _importa_de_fuera(suffix: str, texto: str, propios: set[str]) -> bool:

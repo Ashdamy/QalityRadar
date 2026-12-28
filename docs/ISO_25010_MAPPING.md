@@ -316,6 +316,8 @@ La confianza de un repositorio dice qué parte de la nota descansa en algo que d
 
 Buscar secretos y consultar las vulnerabilidades de las dependencias son **esenciales**. Si una no se hizo (también si el repositorio no fija ninguna versión o usa un gestor que no sabemos leer), el informe y el PDF lo dicen, la confianza no pasa del 60 %, y el veredicto nunca es *Apto*: se queda en *Apto condicionado (provisional)*. Dos análisis en los que no se comprobó lo mismo no comparan sus notas, y un secreto que hoy no se buscó no sale como resuelto.
 
+Un archivo de Python que no se puede leer (con un error de sintaxis o de una versión que no entendemos) se nombra en el informe y baja la confianza por la parte del código que supone, porque sus problemas no se ven. Si pasa del 10 % de las líneas, el veredicto tampoco puede ser *Apto*. No cuentan las pruebas ni los ejemplos.
+
 Se calcula al leer, así que también se aplica al veredicto de los análisis antiguos. La nota ya guardada no cambia. Un límite: si en un análisis antiguo Gitleaks se cayó a mitad, quedó guardado como «sin secretos» y no se distingue; hay que repetirlo.
 
 

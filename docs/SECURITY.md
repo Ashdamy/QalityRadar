@@ -60,14 +60,14 @@ config.py -> /app/.env
 
 hacía que el analizador leyera ese archivo y después informara de lo que había encontrado dentro.
 
-**Comprobado en el sistema de destino**, no razonado: en un contenedor `python:3.11-slim` igual al del despliegue, `rglob` devuelve el enlace y `read_text` entrega el contenido del archivo de fuera.
+**Comprobado en el sistema de destino**, no razonado: en un contenedor `python:3.12-slim` igual al del despliegue, `rglob` devuelve el enlace y `read_text` entrega el contenido del archivo de fuera.
 
 Se cierra en un solo sitio, por donde pasan los ocho analizadores: se descartan los enlaces **y** se confirma que la ruta resuelta sigue dentro del clon. Dos comprobaciones y no una, porque la segunda no depende de cómo trate los enlaces la versión de Python que toque. Los archivos que se abren por nombre y no recorriendo —`package.json`, `requirements.txt`, `pyproject.toml`, el README, el `.gitignore`— pasan por la misma comprobación: un enlace con cualquiera de esos nombres servía igual.
 
 Las pruebas del ataque (`tests/test_recorrido_del_repositorio.py`) **se saltan en Windows**, que no deja crear enlaces sin privilegios. Se ejecutan en Linux, que es donde corre esto: en cada pull request, o a mano con
 
 ```bash
-docker run --rm -v "$PWD/backend:/src:ro" -w /tmp python:3.11-slim   sh -c "pip install -q pytest && cp /src/tests/test_recorrido_del_repositorio.py .          && PYTHONPATH=/src python -m pytest test_recorrido_del_repositorio.py -q"
+docker run --rm -v "$PWD/backend:/src:ro" -w /tmp python:3.12-slim   sh -c "pip install -q pytest && cp /src/tests/test_recorrido_del_repositorio.py .          && PYTHONPATH=/src python -m pytest test_recorrido_del_repositorio.py -q"
 ```
 
 ### Inyección de argumentos

@@ -11,10 +11,9 @@ exigencias que si le corresponden.
 import ast
 import json
 import re
-import tomllib
 from pathlib import Path
 
-from app.analyzers.base import arbol_de_python, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
+from app.analyzers.base import arbol_de_python, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto, tabla, tabla_de_toml
 from app.analyzers.repository.rutas import es_material_ficticio
 
 CONTENEDORES = (
@@ -107,12 +106,9 @@ def _de_python(repo_dir: Path) -> bool:
 def _es_paquete_de_python(repo_dir: Path) -> bool:
     if re.search(r"\bsetup\s*\(", _texto(repo_dir, "setup.py")):
         return True
-    try:
-        proyecto = tomllib.loads(_texto(repo_dir, "pyproject.toml"))
-    except (tomllib.TOMLDecodeError, RecursionError):
-        return False
+    proyecto = tabla_de_toml(_texto(repo_dir, "pyproject.toml")) or {}
     # Sin `build-system` no se puede empaquetar: solo guarda configuracion.
-    return "build-system" in proyecto and ("project" in proyecto or "poetry" in proyecto.get("tool", {}))
+    return "build-system" in proyecto and ("project" in proyecto or "poetry" in tabla(proyecto.get("tool")))
 
 
 def declara_lo_que_instala(repo_dir: Path) -> bool:

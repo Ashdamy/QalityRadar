@@ -11,13 +11,12 @@ Todo es interpretar JSON, TOML o texto: no se ejecuta nada del proyecto.
 import json
 import re
 import sys
-import tomllib
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
-from app.analyzers.base import archivos_del_repositorio, leer_texto
+from app.analyzers.base import archivos_del_repositorio, leer_texto, tabla, tabla_de_toml
 from app.analyzers.repository.rutas import DIRECTORIOS_DE_EJEMPLO, DIRECTORIOS_DE_PRUEBA, es_archivo_de_prueba
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 from app.analyzers.repository.tipo_de_proyecto import declara_lo_que_instala
@@ -138,25 +137,6 @@ def _json(path: Path, tope: int = MAX_BYTES_DE_BLOQUEO) -> dict:
     return datos if isinstance(datos, dict) else {}
 
 
-def _toml(path: Path) -> dict:
-    texto = leer_texto(path, MAX_BYTES_DE_BLOQUEO)
-    texto = "\n".join("" if _clave_sin_fin(linea) else linea for linea in texto.split("\n"))
-    try:
-        return tomllib.loads(texto)
-    except (tomllib.TOMLDecodeError, RecursionError):
-        return {}
-
-
-def _clave_sin_fin(linea: str) -> bool:
-    """`a.a.a.a...`: el interprete tarda minutos. Se quita esa linea, no el archivo entero."""
-    return linea.count(".") > 1000 and re.sub(r"\"[^\"]*\"|'[^']*'", "", linea).partition("#")[0].count(".") > 1000
-
-
-def _tabla(valor) -> dict:
-    """El archivo lo escribe un desconocido: donde va una tabla puede haber otra cosa."""
-    return valor if isinstance(valor, dict) else {}
-
-
 # -- JavaScript -------------------------------------------------------------
 
 
@@ -164,7 +144,7 @@ def _de_package_json(ruta: str, path: Path, archivos: dict[str, Path]) -> list[P
     datos = _json(path)
     declarados: dict[str, tuple[str, bool]] = {}
     for seccion, dev in (("devDependencies", True), ("optionalDependencies", False), ("dependencies", False)):
-        for nombre, rango in _tabla(datos.get(seccion)).items():
+        for nombre, rango in tabla(datos.get(seccion)).items():
             declarados[nombre] = (rango if isinstance(rango, str) else "", dev)
     if not declarados:
         return []
@@ -220,8 +200,8 @@ def _npm(datos: dict, carpeta: str) -> tuple[dict[str, str], list[tuple[str, str
     todos: list[tuple[str, str, bool]] = []
 
     # Formato 2 y 3: una entrada por ruta de node_modules.
-    for clave, entrada in _tabla(datos.get("packages")).items():
-        entrada = _tabla(entrada)
+    for clave, entrada in tabla(datos.get("packages")).items():
+        entrada = tabla(entrada)
         version = entrada.get("version")
         if "node_modules/" not in clave or entrada.get("link") or not isinstance(version, str):
             continue
@@ -238,8 +218,8 @@ def _npm(datos: dict, carpeta: str) -> tuple[dict[str, str], list[tuple[str, str
     pendientes = [(datos.get("dependencies"), True)]
     while pendientes:
         rama, raiz = pendientes.pop()
-        for nombre, entrada in _tabla(rama).items():
-            entrada = _tabla(entrada)
+        for nombre, entrada in tabla(rama).items():
+            entrada = tabla(entrada)
             version = entrada.get("version")
             if isinstance(version, str) and version[:1].isdigit():
                 todos.append((nombre, version, bool(entrada.get("dev"))))
@@ -396,6 +376,9 @@ _IMPORTA = re.compile(
     r"[ \t]*+(?:[#;\\\\].*)?\r?$)",
     re.MULTILINE,
 )
+# Django los carga por su nombre, sin un `import`.
+_COMPLEMENTOS_DE_DJANGO = re.compile(r"\b(?:\w{0,30}_APPS|MIDDLEWARE)[ \t]*\+?=[ \t]*[\[(]([^\])]{0,20000})")
+_NOMBRADO = re.compile(r"[\"']([A-Za-z_]\w*+)(?:\.\w++)*+[\"']")
 # Los que se instalan con un nombre y se importan con otro.
 _MODULOS = {
     "pyyaml": "yaml", "pillow": "pil", "beautifulsoup4": "bs4", "scikit-learn": "sklearn", "pyjwt": "jwt",
@@ -424,8 +407,11 @@ def _importado(archivos: dict[str, Path]) -> set[str]:
     for ruta, path in archivos.items():
         if path.suffix != ".py" or path.name in ("setup.py", "noxfile.py") or es_archivo_de_prueba(ruta):
             continue
-        for desde, lista in _IMPORTA.findall(leer_texto(path)):
+        texto = leer_texto(path)
+        for desde, lista in _IMPORTA.findall(texto):
             modulos.update([desde] if desde else (m.strip().split(".")[0].split(" ")[0] for m in lista.split(",")))
+        for lista in _COMPLEMENTOS_DE_DJANGO.findall(texto):
+            modulos.update(_NOMBRADO.findall(lista))
     return {m.lower() for m in modulos if m}
 
 
@@ -452,7 +438,7 @@ def _de_pyproject(ruta: str, path: Path, archivos: dict[str, Path]) -> list[Paqu
     dependencias declaradas, se quedaban **sin analisis de vulnerabilidades** y
     encima perdian puntos por no declarar lo que si declaran.
     """
-    datos = _toml(path)
+    datos = tabla_de_toml(leer_texto(path, MAX_BYTES_DE_BLOQUEO)) or {}
     paquetes: list[Paquete | None] = []
 
     def anadir(lineas, dev: bool) -> None:
@@ -461,19 +447,19 @@ def _de_pyproject(ruta: str, path: Path, archivos: dict[str, Path]) -> list[Paqu
                 paquetes.append(_de_requisito(linea, dev=dev, archivo=ruta))
 
     # PEP 621, y los grupos de desarrollo de PEP 735.
-    proyecto = _tabla(datos.get("project"))
+    proyecto = tabla(datos.get("project"))
     anadir(proyecto.get("dependencies"), dev=False)
-    for grupo, lineas in _tabla(proyecto.get("optional-dependencies")).items():
+    for grupo, lineas in tabla(proyecto.get("optional-dependencies")).items():
         anadir(lineas, dev=_REQUISITOS_DE_DESARROLLO.search(grupo) is not None)
-    for lineas in _tabla(datos.get("dependency-groups")).values():
+    for lineas in tabla(datos.get("dependency-groups")).values():
         anadir(lineas, dev=True)
 
     # Poetry no sigue PEP 621: declara las suyas como tabla nombre -> version.
-    poetry = _tabla(_tabla(datos.get("tool")).get("poetry"))
+    poetry = tabla(tabla(datos.get("tool")).get("poetry"))
     tablas = [(poetry.get("dependencies"), False), (poetry.get("dev-dependencies"), True)]
-    tablas += [(_tabla(g).get("dependencies"), n != "main") for n, g in _tabla(poetry.get("group")).items()]
-    for tabla, dev in tablas:
-        for nombre, especificacion in _tabla(tabla).items():
+    tablas += [(tabla(g).get("dependencies"), n != "main") for n, g in tabla(poetry.get("group")).items()]
+    for dependencias, dev in tablas:
+        for nombre, especificacion in tabla(dependencias).items():
             if nombre.lower() == "python":
                 continue  # es el interprete, no un paquete instalable
             version = especificacion if isinstance(especificacion, str) else ""
@@ -488,9 +474,9 @@ def _de_pyproject(ruta: str, path: Path, archivos: dict[str, Path]) -> list[Paqu
     ruta_bloqueo, path_bloqueo = bloqueo
     instalados: dict[str, str] = {}
     indirectos: list[Paquete] = []
-    entradas = _toml(path_bloqueo).get("package")
+    entradas = (tabla_de_toml(leer_texto(path_bloqueo, MAX_BYTES_DE_BLOQUEO)) or {}).get("package")
     for entrada in entradas if isinstance(entradas, list) else []:
-        entrada = _tabla(entrada)
+        entrada = tabla(entrada)
         nombre, version = entrada.get("name"), entrada.get("version")
         if not isinstance(nombre, str) or not isinstance(version, str):
             continue
@@ -512,8 +498,8 @@ def _de_pipfile_lock(ruta: str, path: Path, archivos: dict[str, Path]) -> list[P
     datos = _json(path)
     paquetes = []
     for seccion, dev in (("default", False), ("develop", True)):
-        for nombre, entrada in _tabla(datos.get(seccion)).items():
-            version = _tabla(entrada).get("version")
+        for nombre, entrada in tabla(datos.get(seccion)).items():
+            version = tabla(entrada).get("version")
             exacta = version[2:] if isinstance(version, str) and version.startswith("==") else None
             paquetes.append(Paquete("PyPI", nombre, exacta, dev=dev, archivo=ruta))
     return paquetes

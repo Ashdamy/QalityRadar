@@ -63,6 +63,7 @@ _EN_EL_AIRE = {
     "code_patterns": ("Integridad",),
     "dependencies": ("Integridad",),
     "third_party_code": ("Integridad",),
+    "unreadable_code": ("Analizabilidad", "Modificabilidad", "Tolerancia a fallos"),
     "portability": ("Instalabilidad", "Adaptabilidad"),
 }
 _MAX_LISTA = 6

@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 # `--require-hashes` obliga a que todo lo que se instala coincida con el hash
