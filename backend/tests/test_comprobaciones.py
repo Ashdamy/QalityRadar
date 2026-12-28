@@ -214,7 +214,8 @@ def test_el_pdf_avisa_y_admite_un_analisis_sin_nota(proyecto, monkeypatch):
         repository_full_name="a/b", analysis=_guardado(None), dimensions=mal, findings=[]))
     assert "Sin comprobar" in con_nota
     assert "No evaluable" in sin_nota
-    assert "80/100" in con_nota and "80/100" not in sin_nota
+    # La nota de cada parte solo se ensena si hubo codigo que medir.
+    assert "(80)" in con_nota and "(80)" not in sin_nota
 
 
 def test_sin_nota_solo_se_mencionan_los_criticos():

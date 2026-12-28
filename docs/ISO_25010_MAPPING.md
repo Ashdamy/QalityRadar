@@ -54,7 +54,7 @@ El spec incluía "Actividad del proyecto" como sexta dimensión con un 15% de la
 
 Desde ahora:
 
-- **Se sigue calculando** y se enseña como **"Indicador de salud del proyecto (no forma parte de ISO/IEC 25010)"**, fuera del radar, de la lista de características y de la nota global. En el PDF tiene su propia sección.
+- **Se sigue calculando** y se enseña como **"Indicador de salud del proyecto (no forma parte de ISO/IEC 25010)"**, fuera del radar, de la lista de características y de la nota global. En el PDF va con los datos del análisis, al final.
 - **No pesa.** Se guarda como dimensión con peso 0, y los cinco pesos restantes se **renormalizan** sobre 0,85 para que sumen 1,0 conservando su proporción:
 
   | Característica | Peso del spec | Peso actual |
@@ -187,7 +187,7 @@ En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar
 **Cobertura de lenguajes.** El análisis de la calidad del código (funciones, comentarios, anidamiento, tipos, duplicación) solo entiende **Python, JavaScript y TypeScript**; el de estructura (tamaño de archivos, carpetas, linter) ve todos. En un repositorio en Java, Go, Ruby o Rust, buena parte de la mantenibilidad sale entonces de una porción pequeña del código. No se amplía el soporte, pero se hace visible:
 
 - Se cuenta qué proporción de los archivos de código fuente se pudo analizar (sin contar dependencias instaladas como `node_modules`).
-- Si es **menor del 70%**, aparece un hallazgo informativo **"Cobertura parcial de lenguajes"** con los lenguajes que quedaron fuera y cuántos archivos tienen, y un aviso destacado en el resultado, en el informe compartido y en el PDF, antes de las notas.
+- Si es **menor del 70%**, aparece un hallazgo informativo **"Cobertura parcial de lenguajes"** con los lenguajes que quedaron fuera y cuántos archivos tienen, y un aviso junto a la nota en el resultado y en el informe compartido, y en la portada del PDF.
 - La **confianza baja** en proporción a lo que no se supo leer (ver *Confianza y comprobaciones pendientes*).
 
 ## Seguridad (peso 23,5%)
@@ -308,7 +308,7 @@ Encima de la nota, cada análisis terminado (repositorio, URL o combinado) lleva
 
 Si se cumplen varias condiciones gana la más grave. El veredicto se marca **provisional** cuando la confianza es menor del 50 % o el análisis lleva el aviso de *Cobertura parcial de lenguajes*: con tanto sin mirar, no se puede afirmar con la misma seguridad.
 
-Cada veredicto lista sus motivos en frases cortas ("Hay 1 hallazgo grave en Seguridad") y lleva siempre el texto fijo: *Indicador interno basado en ISO/IEC 25010. No constituye una certificación oficial.* Aparece en la interfaz, en el informe compartido y en la primera página del PDF.
+Cada veredicto lista sus motivos en frases cortas ("Hay 1 hallazgo grave en Seguridad") y lleva siempre el texto fijo: *Indicador interno basado en ISO/IEC 25010. No constituye una certificación oficial.* Aparece en la interfaz, en el informe compartido y en la portada del PDF, que deja los motivos completos para la última página.
 
 ### Confianza y comprobaciones pendientes
 

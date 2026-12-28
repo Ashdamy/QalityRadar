@@ -119,6 +119,14 @@ class CombinedOut(BaseModel):
     correspondence: CorrespondenceOut | None = None
 
 
+class CasoOut(BaseModel):
+    title: str
+    # Nulas si valen las del arreglo.
+    description: str | None = None
+    recommendation: str | None = None
+    places: list[str] = []
+
+
 class ArregloOut(BaseModel):
     """Algo que arreglar, con los puntos que suma. Ver services/arreglos.py."""
 
@@ -135,8 +143,11 @@ class ArregloOut(BaseModel):
     gains: dict[str, float] = {}
     # Arreglo sin el cual este no suma (sin HTTPS, lo demas no puntua).
     requires: str | None = None
-    items: list[str] = []
+    # Los casos, si reune varios: cada uno lleva sus sitios.
+    items: list[CasoOut] = []
     places: list[str] = []
+    # Cuantos hallazgos graves o criticos hay detras.
+    serious_count: int = 0
 
 
 class AnteriorOut(BaseModel):

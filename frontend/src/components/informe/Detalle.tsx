@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode, type Ref } from "react";
 import estilos from "@/components/informe/informe.module.css";
-import type { Arreglo } from "@/lib/api";
+import type { Arreglo, Caso } from "@/lib/api";
 
 // Un proyecto con cientos de archivos afectados no debe convertir el detalle
 // en una página entera.
@@ -12,21 +12,17 @@ const FOCO =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const FLECHA = `grid h-11 w-11 cursor-pointer place-items-center rounded-[9px] text-text hover:bg-surface ${FOCO}`;
 
-function Lugares({ titulo, elementos, mono }: { titulo: string; elementos: string[]; mono?: boolean }) {
-  if (elementos.length === 0) return null;
+function Sitios({ elementos }: { elementos: string[] }) {
   const resto = elementos.length - MAX_LUGARES;
   return (
-    <div>
-      <h3 className="font-semibold text-text">{titulo}</h3>
-      <ul className={`mt-1 flex flex-col gap-1 text-[14px] ${mono ? "font-mono" : ""}`}>
-        {elementos.slice(0, MAX_LUGARES).map((e, i) => (
-          <li key={`${e}-${i}`} className="[overflow-wrap:anywhere]">
-            {e}
-          </li>
-        ))}
-        {resto > 0 && <li className="font-sans">y {resto} más</li>}
-      </ul>
-    </div>
+    <ul className="mt-1 flex flex-col gap-1 font-mono text-[14px]">
+      {elementos.slice(0, MAX_LUGARES).map((e) => (
+        <li key={e} className="[overflow-wrap:anywhere]">
+          {e}
+        </li>
+      ))}
+      {resto > 0 && <li className="font-sans">y {resto} más</li>}
+    </ul>
   );
 }
 
@@ -57,12 +53,37 @@ function Codigo({ codigo }: { codigo: string }) {
   );
 }
 
-/** "Dependencia vulnerable: Django" se queda en "Django" si todos empiezan igual. */
-function sinRepetir(casos: string[]): string[] {
-  const corte = casos[0]?.indexOf(": ") ?? -1;
-  if (corte === -1) return casos;
-  const comienzo = casos[0].slice(0, corte + 2);
-  return casos.every((c) => c.startsWith(comienzo)) ? casos.map((c) => c.slice(comienzo.length)) : casos;
+function Casos({ casos }: { casos: Caso[] }) {
+  const [todos, setTodos] = useState(false);
+  if (casos.length === 0) return null;
+  return (
+    <div className="flex flex-col items-start">
+      <h3 className="font-semibold text-text">Casos</h3>
+      <ul className="mt-1 flex w-full flex-col gap-3 text-[14.5px] [overflow-wrap:anywhere]">
+        {(todos ? casos : casos.slice(0, MAX_LUGARES)).map((c, i) => (
+          <li key={i}>
+            <p className="font-medium text-text">{c.title}</p>
+            {c.description && <p>{c.description}</p>}
+            {c.recommendation && (
+              <p>
+                <strong className="font-semibold text-text">Cómo se arregla.</strong> {c.recommendation}
+              </p>
+            )}
+            <Sitios elementos={c.places} />
+          </li>
+        ))}
+      </ul>
+      {!todos && casos.length > MAX_LUGARES && (
+        <button
+          type="button"
+          onClick={() => setTodos(true)}
+          className={`mt-2 min-h-11 cursor-pointer rounded-[9px] border border-border px-4 text-[14.5px] font-semibold text-text hover:border-muted ${FOCO}`}
+        >
+          Ver los {casos.length} casos
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** Qué pasa y cómo se arregla. */
@@ -82,8 +103,13 @@ export function TextoDeArreglo({ arreglo }: { arreglo: Arreglo }) {
           <strong className="font-semibold text-[#f1c860]">Ojo:</strong> {arreglo.caution}
         </p>
       )}
-      <Lugares titulo="Casos" elementos={sinRepetir(arreglo.items)} />
-      <Lugares titulo="Dónde" elementos={arreglo.places} mono />
+      <Casos key={arreglo.id} casos={arreglo.items} />
+      {arreglo.places.length > 0 && (
+        <div>
+          <h3 className="font-semibold text-text">Dónde</h3>
+          <Sitios elementos={arreglo.places} />
+        </div>
+      )}
     </>
   );
 }

@@ -327,6 +327,37 @@ def test_las_dependencias_vulnerables_son_un_solo_arreglo():
     assert arreglos[0]["gains"] == {"security": 18}
 
 
+def _dependencia(nombre, sitio, arreglo="Actualiza."):
+    return SimpleNamespace(type="dependency", severity="high", title=f"Dependencia vulnerable: {nombre}",
+                           description="Tiene un fallo.", file_path=sitio, url=None, recommendation=arreglo)
+
+
+def _unico_arreglo(*hallazgos):
+    arreglos, _ = calcular_arreglos(analysis_type="repository", dimensiones=[], hallazgos=list(hallazgos))
+    assert len(arreglos) == 1
+    return arreglos[0]
+
+
+def test_cada_caso_dice_su_arreglo_si_no_es_el_mismo_para_todos():
+    a = _unico_arreglo(_dependencia("flask", "a.txt", "Sube a la 3."), _dependencia("jinja2", "b.txt", "Quitala."))
+    assert a["recommendation"] is None
+    assert [(c["title"], c["recommendation"], c["places"]) for c in a["items"]] == [
+        ("flask", "Sube a la 3.", ["a.txt"]), ("jinja2", "Quitala.", ["b.txt"]),
+    ]
+    assert a["places"] == [] and a["serious_count"] == 2
+
+
+def test_lo_que_es_igual_para_todos_se_dice_una_vez():
+    a = _unico_arreglo(_dependencia("flask", "a.txt"), _dependencia("jinja2", "b.txt"))
+    assert (a["description"], a["recommendation"]) == ("Tiene un fallo.", "Actualiza.")
+    assert all(c["description"] is None and c["recommendation"] is None for c in a["items"])
+
+
+def test_el_mismo_fallo_en_varios_sitios_es_un_caso():
+    a = _unico_arreglo(_dependencia("flask", "a.txt"), _dependencia("flask", "b.txt"))
+    assert a["items"] == [] and a["places"] == ["a.txt", "b.txt"]
+
+
 def test_en_el_combinado_cada_arreglo_es_de_su_lado():
     de_url, hallazgos_url = _analizar_url(_descargada())
     de_codigo, hallazgos_codigo = _analizar_repositorio()

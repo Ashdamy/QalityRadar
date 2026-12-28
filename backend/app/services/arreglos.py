@@ -379,18 +379,50 @@ def _arreglo(clave: str, grupo: dict, lado: _Lado, grupos: dict, simulable: bool
         requiere, sobre = https, {"uses_https": True}
 
     dimension = regla.dimension if regla else _DIMENSION_POR_TIPO.get(principal.type, "security")
+    casos = _casos(hallazgos)
+    # Lo que no es igual para todos lo dice cada caso: contar solo lo del
+    # primero deja a los demas sin explicar y sin arreglo.
+    comun = {"description": principal.description, "recommendation": principal.recommendation}
+    for campo in comun:
+        if len({c[campo] for c in casos}) > 1:
+            comun[campo] = None
+        else:
+            casos = [{**c, campo: None} for c in casos]
+    una_forma = "" if comun["recommendation"] or not any(c["recommendation"] for c in casos) else (
+        ", y cada uno se arregla de una forma"
+    )
     return {
         "id": clave,
         "severity": principal.severity,
         "title": regla.agrupado if varios and regla and regla.agrupado else concordar(principal.title),
-        "description": principal.description,
-        "recommendation": principal.recommendation,
+        "description": f"Son {len(casos)} casos{una_forma}." if comun["description"] is None else comun["description"],
+        "recommendation": comun["recommendation"],
         "code": regla.codigo if regla else None,
         "caution": regla.cuidado if regla else None,
         "dimension": f"{lado.prefijo}{dimension}",
         "gains": lado.ganancias(regla, sobre) if simulable and regla else {},
         "requires": requiere,
-        # Cada caso concreto, cuando el arreglo reune varios.
-        "items": [concordar(h.title) for h in hallazgos] if varios else [],
-        "places": list(dict.fromkeys(h.file_path for h in hallazgos if h.file_path)),
+        # Cada caso concreto, con sus sitios, cuando el arreglo reune varios.
+        "items": casos if len(casos) > 1 else [],
+        "places": casos[0]["places"] if len(casos) == 1 else [],
+        "serious_count": sum(h.severity in ("critical", "high") for h in hallazgos),
     }
+
+
+def _casos(hallazgos: list) -> list[dict]:
+    """El mismo fallo en tres archivos es un caso con tres sitios."""
+    casos: dict[tuple, dict] = {}
+    for h in hallazgos:
+        caso = casos.setdefault(
+            (h.title, h.recommendation),
+            {"title": concordar(h.title), "description": h.description, "recommendation": h.recommendation, "places": []},
+        )
+        if h.file_path and h.file_path not in caso["places"]:
+            caso["places"].append(h.file_path)
+    lista = list(casos.values())
+    # "Dependencia vulnerable: Django" se queda en "Django" si todos empiezan igual.
+    comienzo, separador, _ = lista[0]["title"].partition(": ")
+    if len(lista) > 1 and separador and all(c["title"].startswith(comienzo + separador) for c in lista):
+        for c in lista:
+            c["title"] = c["title"].removeprefix(comienzo + separador)
+    return lista

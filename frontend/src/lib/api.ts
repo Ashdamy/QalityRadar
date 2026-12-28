@@ -270,6 +270,14 @@ export interface Combined {
 }
 
 /** Algo que arreglar, con los puntos que suma según la rúbrica del backend. */
+export interface Caso {
+  title: string;
+  // Nulas si valen las del arreglo.
+  description: string | null;
+  recommendation: string | null;
+  places: string[];
+}
+
 export interface Arreglo {
   id: string;
   severity: AnalysisFinding["severity"];
@@ -284,8 +292,11 @@ export interface Arreglo {
   gains: Record<string, number>;
   // Arreglo sin el cual este no suma.
   requires: string | null;
-  items: string[];
+  // Los casos, si reúne varios: cada uno lleva sus sitios.
+  items: Caso[];
   places: string[];
+  // Cuántos hallazgos graves o críticos hay detrás.
+  serious_count: number;
 }
 
 export interface Analysis {

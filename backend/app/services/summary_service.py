@@ -20,6 +20,7 @@ import httpx
 
 from app.services import iso25010
 from app.services.scoring_service import HEALTH_INDICATORS
+from app.utils.direcciones import sin_consulta
 
 HF_URL = "https://router.huggingface.co/v1/chat/completions"
 HF_MODEL = "meta-llama/Llama-3.1-8B-Instruct"
@@ -421,7 +422,7 @@ def _try_combined_model(
 
     prompt = (
         f"Repositorio: {repository_name}\n"
-        f"Aplicación desplegada: {url}\n\n"
+        f"Aplicación desplegada: {sin_consulta(url)}\n\n"
         f"Puntuación del código: {repo_score:g}/100\n"
         f"Puntuación en producción: {url_score:g}/100\n"
         f"Puntuación consolidada: {consolidated_score:g}/100\n\n"

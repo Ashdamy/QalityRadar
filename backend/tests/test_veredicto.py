@@ -209,8 +209,10 @@ def test_el_pdf_lleva_el_veredicto_en_la_primera_pagina():
         findings=[SimpleNamespace(severity="critical", type="security", title="Secreto expuesto",
                                   description="x", file_path=None, recommendation=None)],
     )
-    primera = paginas_del_pdf(pdf)[0]
+    primera, *resto = paginas_del_pdf(pdf)
 
     assert "No apto" in primera
-    assert "Hay 1 hallazgo cr" in primera  # la tilde va escapada en el PDF
+    assert "Un problema grave frena" in primera
+    # El por que, entero, va al final.
+    assert "hay 1 hallazgo cr" in "".join(resto)
     assert "Indicador interno basado en ISO/IEC 25010" in primera
