@@ -38,6 +38,7 @@ DEEP_NESTING_LLAVES = 8
 # Se limita el numero de archivos leidos para que un monorepo enorme no
 # dispare el tiempo de analisis; la muestra sigue siendo representativa.
 MAX_FILES_TO_READ = 1500
+MAX_SIN_LEER_NOMBRADOS = 50
 
 _JS_FUNCTION = re.compile(r"\b(function\b|=>|\bclass\b)")
 _JS_COMMENT = re.compile(r"^\s*(//|/\*|\*)")
@@ -187,7 +188,7 @@ class CodeQualityAnalyzer:
                 # funciones y sus errores no se sabe nada, y callarlo subia la nota.
                 metrics["language_coverage"]["unreadable"] = {
                     "count": len(sin_leer),
-                    "files": sorted(sin_leer, key=sin_leer.get, reverse=True)[:5],
+                    "files": sorted(sin_leer, key=sin_leer.get, reverse=True)[:MAX_SIN_LEER_NOMBRADOS],
                     "share": round(sum(sin_leer.values()) / code_lines, 3) if code_lines else 0.0,
                 }
             if cobertura < COBERTURA_MINIMA:
@@ -313,14 +314,13 @@ def _analyse_python(text: str, display: str) -> dict:
 def _python_nesting(tree: ast.AST) -> int:
     nesting_nodes = (ast.If, ast.For, ast.While, ast.With, ast.Try, ast.AsyncFor, ast.AsyncWith)
 
-    def depth(node: ast.AST, current: int = 0) -> int:
-        deepest = current
-        for child in ast.iter_child_nodes(node):
-            child_depth = current + 1 if isinstance(child, nesting_nodes) else current
-            deepest = max(deepest, depth(child, child_depth))
-        return deepest
-
-    return depth(tree)
+    # Sin recursion: una suma de 1.500 terminos agotaba la pila.
+    mas_hondo, pendientes = 0, [(tree, 0)]
+    while pendientes:
+        nodo, nivel = pendientes.pop()
+        mas_hondo = max(mas_hondo, nivel)
+        pendientes += [(h, nivel + isinstance(h, nesting_nodes)) for h in ast.iter_child_nodes(nodo)]
+    return mas_hondo
 
 
 def _analyse_javascript(text: str, display: str) -> dict:

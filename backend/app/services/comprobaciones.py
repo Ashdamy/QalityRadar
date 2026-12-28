@@ -155,9 +155,9 @@ def sin_comprobar(metricas_por_dimension: dict[str, dict]) -> list[dict]:
         })
     ilegibles = _ilegibles(metricas_por_dimension)
     if ilegibles:
-        n, nombres = ilegibles["count"], ", ".join(ilegibles["files"])
-        if n > len(ilegibles["files"]):
-            nombres += f" y {n - len(ilegibles['files'])} más"
+        n, nombres = ilegibles["count"], ", ".join(ilegibles["files"][:5])
+        if n > 5:
+            nombres += f" y {n - 5} más"
         faltan.append({
             "id": SIN_LEER, "label": "Código que no se pudo leer",
             "essential": ilegibles["share"] > MAXIMO_SIN_LEER,
@@ -204,8 +204,8 @@ _METODO = "metodo:"
 
 
 def solo_de_uno(uno: frozenset[str], otro: frozenset[str]) -> frozenset[str]:
-    """Lo que `uno` no comprobo, y su metodo solo si el de `otro` es distinto."""
-    return frozenset(p for p in uno if not (p.startswith(_METODO) and p in otro))
+    """Lo que `uno` no comprobo. Su metodo y sus archivos sin leer, solo si no son tambien los de `otro`."""
+    return frozenset(p for p in uno if not (p.startswith((_METODO, f"{SIN_LEER}:")) and p in otro))
 
 
 def pendientes_que_mueven_la_nota(analysis, dimensions) -> frozenset[str]:
@@ -223,9 +223,15 @@ def pendientes_que_mueven_la_nota(analysis, dimensions) -> frozenset[str]:
     # Con otra formula, la nota cambia sin que cambie el proyecto. Los
     # analisis de antes de apuntarlo son del metodo 1.
     metodo = f"{_METODO}{(getattr(analysis, 'raw_data', None) or {}).get('method', 1)}"
-    return frozenset({metodo}) | frozenset(
+    pendientes = {
         f["id"].removeprefix("codigo:") for f in faltan if f["essential"] or f["id"].removeprefix("codigo:") in mueven
-    )
+    } - {SIN_LEER}
+    # Archivo a archivo: si ayer tampoco se leia el mismo, nada ha cambiado.
+    prefijo = "codigo:" if analysis.analysis_type == "combined" else ""
+    metricas = {d.name.removeprefix(prefijo): getattr(d, "raw_metrics", None) or {} for d in dimensions
+                if d.name.startswith(prefijo)}
+    sin_leer = {f"{SIN_LEER}:{ruta}" for ruta in (_ilegibles(metricas) or {}).get("files", ())}
+    return frozenset({metodo} | pendientes | sin_leer)
 
 
 def lo_encontro(comprobacion: str, hallazgo) -> bool:
@@ -234,6 +240,14 @@ def lo_encontro(comprobacion: str, hallazgo) -> bool:
         # Con otras reglas de deteccion, que algo aparezca o desaparezca no
         # quiere decir que el proyecto haya cambiado.
         return True
+    if comprobacion.startswith(f"{SIN_LEER}:"):
+        # Los de calidad hablan de todo el codigo y solo nombran un archivo:
+        # cualquiera pudo salir del que ya no se lee.
+        ruta = comprobacion.partition(":")[2]
+        return hallazgo.file_path == ruta or not (
+            hallazgo.type in ("dependency", "cicd", "activity")
+            or lo_encontro(SECRETOS, hallazgo) or lo_encontro(FALLOS, hallazgo)
+        )
     if comprobacion == DEPENDENCIAS:
         return hallazgo.type == "dependency"
     if comprobacion == FALLOS:

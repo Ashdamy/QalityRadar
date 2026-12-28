@@ -8,6 +8,7 @@ carpetas: un repositorio con `backend/` y `frontend/` no tiene nada en la raiz.
 Todo es interpretar JSON, TOML o texto: no se ejecuta nada del proyecto.
 """
 
+import ast
 import json
 import re
 import sys
@@ -16,7 +17,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
-from app.analyzers.base import archivos_del_repositorio, leer_texto, tabla, tabla_de_toml
+from app.analyzers.base import arbol_de_python, archivos_del_repositorio, leer_texto, tabla, tabla_de_toml
 from app.analyzers.repository.rutas import DIRECTORIOS_DE_EJEMPLO, DIRECTORIOS_DE_PRUEBA, es_archivo_de_prueba
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 from app.analyzers.repository.tipo_de_proyecto import declara_lo_que_instala
@@ -376,9 +377,6 @@ _IMPORTA = re.compile(
     r"[ \t]*+(?:[#;\\\\].*)?\r?$)",
     re.MULTILINE,
 )
-# Django los carga por su nombre, sin un `import`.
-_COMPLEMENTOS_DE_DJANGO = re.compile(r"\b(?:\w{0,30}_APPS|MIDDLEWARE)[ \t]*\+?=[ \t]*[\[(]([^\])]{0,20000})")
-_NOMBRADO = re.compile(r"[\"']([A-Za-z_]\w*+)(?:\.\w++)*+[\"']")
 # Los que se instalan con un nombre y se importan con otro.
 _MODULOS = {
     "pyyaml": "yaml", "pillow": "pil", "beautifulsoup4": "bs4", "scikit-learn": "sklearn", "pyjwt": "jwt",
@@ -410,9 +408,27 @@ def _importado(archivos: dict[str, Path]) -> set[str]:
         texto = leer_texto(path)
         for desde, lista in _IMPORTA.findall(texto):
             modulos.update([desde] if desde else (m.strip().split(".")[0].split(" ")[0] for m in lista.split(",")))
-        for lista in _COMPLEMENTOS_DE_DJANGO.findall(texto):
-            modulos.update(_NOMBRADO.findall(lista))
+        if "_APPS" in texto or "MIDDLEWARE" in texto:
+            modulos.update(_complementos_de_django(texto))
     return {m.lower() for m in modulos if m}
+
+
+def _complementos_de_django(texto: str) -> set[str]:
+    """Los que Django carga por su nombre, sin un `import`: `INSTALLED_APPS += ["allauth.account"]`."""
+    nombrados: set[str] = set()
+    for nodo in ast.walk(arbol_de_python(texto) or ast.Module([], [])):
+        if isinstance(nodo, ast.Assign):
+            listas, valores = nodo.targets, [nodo.value]
+        elif isinstance(nodo, (ast.AnnAssign, ast.AugAssign)) and nodo.value:
+            listas, valores = [nodo.target], [nodo.value]
+        elif isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute):  # .append(...)
+            listas, valores = [nodo.func.value], nodo.args
+        else:
+            continue
+        if any(getattr(lista, "id", "").endswith(("_APPS", "MIDDLEWARE")) for lista in listas):
+            textos = (n.value for v in valores for n in ast.walk(v) if isinstance(n, ast.Constant))
+            nombrados.update(t.split(".")[0] for t in textos if isinstance(t, str))
+    return nombrados
 
 
 def _de_requisito(linea: str, *, dev: bool, archivo: str) -> Paquete | None:

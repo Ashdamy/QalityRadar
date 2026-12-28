@@ -65,18 +65,19 @@ def _stubs_de_python(text: str) -> tuple[list[str | None], set[str]]:
     stubs: list[str | None] = []
     bases: set[str] = set()
 
-    def recorrer(nodo: ast.AST, clase: str | None) -> None:
+    # Sin recursion: una suma de 1.500 terminos agotaba la pila.
+    pendientes: list[tuple[ast.AST, str | None]] = [(arbol, None)]
+    while pendientes:
+        nodo, clase = pendientes.pop()
         for hijo in ast.iter_child_nodes(nodo):
             if isinstance(hijo, ast.ClassDef):
                 bases.update(_nombre(b) for b in hijo.bases)
-                recorrer(hijo, hijo.name)
+                pendientes.append((hijo, hijo.name))
                 continue
             if isinstance(hijo, (ast.FunctionDef, ast.AsyncFunctionDef)) and _solo_lanza_sin_implementar(hijo):
                 if not any("abstract" in _nombre(d) or _nombre(d) == "overload" for d in hijo.decorator_list):
                     stubs.append(clase)
-            recorrer(hijo, clase)
-
-    recorrer(arbol, None)
+            pendientes.append((hijo, clase))
     return stubs, bases
 
 

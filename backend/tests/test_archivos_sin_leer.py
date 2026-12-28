@@ -1,6 +1,7 @@
 """Lo que no se puede leer se dice, y nada preparado atasca el analisis."""
 
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,7 +15,10 @@ from app.analyzers.url.page_quality import (
     AccessibilityAnalyzer, CompatibilityAnalyzer, PerformanceAnalyzer, UsabilityAnalyzer,
 )
 from app.analyzers.url.security_headers import SecurityHeadersAnalyzer
-from app.services.comprobaciones import SIN_LEER, confianza_del_repositorio, sin_comprobar
+from app.services.analysis_service import ANALYZERS
+from app.services.comprobaciones import (
+    SIN_LEER, confianza_del_repositorio, lo_encontro, pendientes_que_mueven_la_nota, sin_comprobar, solo_de_uno,
+)
 from app.services.veredicto import calcular_veredicto
 from app.utils.safe_http import FetchResult
 
@@ -64,9 +68,46 @@ def test_se_lee_la_sintaxis_de_python_3_12(tmp_path):
     assert _aviso(_calidad(tmp_path, {"moderno.py": moderno})) is None
 
 
-def test_se_lee_la_sintaxis_de_python_3_14(tmp_path):
-    moderno = 'try:\n    x = t"{1}"\nexcept KeyError, errores.Otro:\n    pass\n'
+@pytest.mark.parametrize("moderno", [
+    'try:\n    x = t"{1}"\nexcept KeyError, errores.Otro:\n    pass\n',
+    'x = t"{a["b"]}"\n',
+    "type A[T = int] = list[T]\n",
+    "class A[T: Base = dict[str, int], U = int](Base[T]):\n    def f[V = str](self, x=[1]) -> V: ...\n",
+])
+def test_se_lee_la_sintaxis_de_python_3_13_y_3_14(tmp_path, moderno):
     assert _aviso(_calidad(tmp_path, {"moderno.py": moderno})) is None
+
+
+def test_una_suma_larguisima_no_tumba_ninguna_comprobacion(tmp_path):
+    (tmp_path / "a.py").write_text("x = " + "+".join(["y"] * 1_500) + "\n", encoding="utf-8")
+    for analizador in ANALYZERS:
+        if analizador.name not in ("secrets_scan", "code_patterns", "dependencies"):
+            analizador.analyze(tmp_path)
+
+
+def _guardado(*ilegibles):
+    cobertura = {"unreadable": {"count": len(ilegibles), "files": list(ilegibles), "share": 0.5}} if ilegibles else {}
+    fila = SimpleNamespace(name="maintainability", raw_metrics={"code_file_count": 3, "language_coverage": cobertura})
+    analisis = SimpleNamespace(analysis_type="repository", raw_data={"method": 4}, confidence_level=90)
+    return pendientes_que_mueven_la_nota(analisis, [fila])
+
+
+def _hallazgo(tipo, titulo, ruta=None):
+    return SimpleNamespace(type=tipo, title=titulo, file_path=ruta)
+
+
+def test_lo_que_hoy_no_se_pudo_leer_no_sale_como_resuelto():
+    (nuevo,) = solo_de_uno(_guardado("z.py"), _guardado()) - _guardado()
+    assert lo_encontro(nuevo, _hallazgo("security", "Hay errores que se ignoran en silencio", "z.py"))
+    assert lo_encontro(nuevo, _hallazgo("structure", "Hay 3 funciones demasiado largas", "otro.py"))
+    assert not lo_encontro(nuevo, _hallazgo("security", "Secreto expuesto: AWS", "clave.txt"))
+    assert not lo_encontro(nuevo, _hallazgo("dependency", "Dependencia vulnerable: flask"))
+
+
+def test_si_el_archivo_ya_no_se_leia_los_analisis_se_comparan():
+    assert _guardado("z.py") == _guardado("z.py")
+    assert _guardado("z.py") != _guardado("a.py")
+    assert not any(p.startswith(SIN_LEER) for p in solo_de_uno(_guardado("z.py"), _guardado("z.py")))
 
 
 # --- pyproject.toml ---
@@ -95,10 +136,18 @@ def test_lo_que_no_es_toml_no_es_nada():
     assert tabla_de_toml("a = 1") == {"a": 1}
 
 
-def test_un_complemento_de_django_se_usa_sin_importarlo(tmp_path):
+@pytest.mark.parametrize("lista", [
+    'INSTALLED_APPS = ["django.contrib.admin", "allauth.account"]',
+    'INSTALLED_APPS: list[str] = ["allauth"]',
+    'INSTALLED_APPS = []\nINSTALLED_APPS.append("allauth")',
+    'INSTALLED_APPS = ["x"] + ["allauth"]',
+    'THIRD_PARTY_APPS = [\n    "x",  # ver [1]\n    "allauth",\n]',
+    'MIDDLEWARE += ("allauth.account.middleware.AccountMiddleware",)',
+])
+def test_un_complemento_de_django_se_usa_sin_importarlo(tmp_path, lista):
     archivos = {
         "pyproject.toml": '[build-system]\n[project]\nname = "x"\ndependencies = ["django"]\n',
-        "x/settings.py": 'INSTALLED_APPS = [\n    "django.contrib.admin",\n    "allauth.account",\n]\nZONA = "black"\n',
+        "x/settings.py": f'{lista}\nZONA = "black"\n',
         "requirements.txt": "django-allauth==0.50\nblack==24.1.0\n",
     }
     for nombre, texto in archivos.items():

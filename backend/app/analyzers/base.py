@@ -84,6 +84,11 @@ def leer_texto(path: Path, tope: int = MAX_BYTES_POR_ARCHIVO) -> str:
 _PREFIJO_F = re.compile(r"\b(?:[fF]([rR]?)|([rR])[fF])(?=[\"'])")
 _PREFIJO_T = re.compile(r"\b(?:[tT]([rR]?)|([rR])[tT])(?=[\"'])")
 _EXCEPT_SIN_PARENTESIS = re.compile(r"^([ \t]*+except\*?[ \t]++)([\w.]++(?:[ \t]*+,[ \t]*+[\w.]++)++)(?=[ \t]*+:)", re.MULTILINE)
+# `type A[T = int]`: el tipo por defecto es de 3.13.
+_TIPOS_GENERICOS = re.compile(
+    r"^([ \t]*+(?:(?:async[ \t]++)?def|class|type)[ \t]++\w++)(\[(?:[^\[\]]|\[[^\[\]]*+\])*+\])", re.MULTILINE
+)
+_TIPO_POR_DEFECTO = re.compile(r"=[^,\[\]]*+(?:\[[^\[\]]*+\])?+")
 _NOMBRE_SIN_FIN = re.compile(r"(?:\.[\s\\]*+\w++(?:[\s\\]*+(?=\.))?+){200,}+")
 # Un archivo de 1 MB con mil `f"{a}"` no llega; el triple tarda ya segundos.
 _COSTE_MAXIMO = 1_000_000_000
@@ -101,8 +106,9 @@ def arbol_de_python(texto: str) -> ast.Module | None:
     texto = _NOMBRE_SIN_FIN.sub(".a", texto)
     arbol = _interpretar(texto)
     if arbol is None:
-        # El servidor va por detras de los proyectos: esto ya vale en Python 3.14.
-        como_antes = _PREFIJO_T.sub(r"\1\2", _EXCEPT_SIN_PARENTESIS.sub(r"\1(\2)", texto))
+        # El servidor va por detras de los proyectos: esto ya vale en Python 3.13 y 3.14.
+        como_antes = _EXCEPT_SIN_PARENTESIS.sub(r"\1(\2)", _PREFIJO_T.sub(r"f\1\2", texto))
+        como_antes = _TIPOS_GENERICOS.sub(lambda m: m[1] + _TIPO_POR_DEFECTO.sub("", m[2]), como_antes)
         arbol = _interpretar(como_antes) if como_antes != texto else None
     return arbol
 
