@@ -10,11 +10,13 @@ Al salir de lo ya guardado no hace falta migracion y vale tambien para los
 analisis antiguos.
 """
 
+import re
 from dataclasses import dataclass
 
 from app.analyzers.base import AnalyzerResult
 from app.analyzers.repository.code_patterns import es_de_semgrep
 from app.services.scoring_service import REPOSITORY_WEIGHTS
+from app.utils.texto import sin_tildes
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,13 @@ _SECRETOS_SIN_MIRAR = (
 _DEPENDENCIAS_SIN_MIRAR = (
     "No se pudo consultar la base de vulnerabilidades. "
     "Que no aparezca ninguna dependencia vulnerable no quiere decir que no la haya."
+)
+
+
+# Los titulos de lo que solo se ve leyendo el codigo con su gramatica.
+_LEE_LA_GRAMATICA = re.compile(
+    r"funciones demasiado largas|anidamiento muy profundo|muy pocos comentarios|funciones sin implementar"
+    r"|errores en silencio|excepcion sin tipo|codigo dinamico|SQL construido"
 )
 
 
@@ -241,13 +250,11 @@ def lo_encontro(comprobacion: str, hallazgo) -> bool:
         # quiere decir que el proyecto haya cambiado.
         return True
     if comprobacion.startswith(f"{SIN_LEER}:"):
-        # Los de calidad hablan de todo el codigo y solo nombran un archivo:
-        # cualquiera pudo salir del que ya no se lee.
-        ruta = comprobacion.partition(":")[2]
-        return hallazgo.file_path == ruta or not (
-            hallazgo.type in ("dependency", "cicd", "activity")
-            or lo_encontro(SECRETOS, hallazgo) or lo_encontro(FALLOS, hallazgo)
-        )
+        # Hablan de todo el codigo y solo nombran un archivo: cualquiera pudo
+        # salir del que ya no se lee. Los secretos y el README no dependen de el.
+        if lo_encontro(FALLOS, hallazgo):
+            return hallazgo.file_path == comprobacion.partition(":")[2]
+        return _LEE_LA_GRAMATICA.search(sin_tildes(hallazgo.title)) is not None
     if comprobacion == DEPENDENCIAS:
         return hallazgo.type == "dependency"
     if comprobacion == FALLOS:

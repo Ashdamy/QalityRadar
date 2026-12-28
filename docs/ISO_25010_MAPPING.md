@@ -291,7 +291,7 @@ Esto corrige el modelo original, que restaba penalizaciones desde 100 y por tant
 
 Cada análisis guarda con qué versión de las rúbricas se puntuó (`METODO` en `scoring_service.py`). Dos notas de versiones distintas no se comparan.
 
-Las rúbricas se contrastan con 36 proyectos públicos (`backend/tests/calibracion`). La banda esperada de cada uno la puso otro modelo sin conocer la fórmula. Con el método 3, la nota cae dentro de la banda en 16 de 36 (igual que con el 2; con el 1 eran 8) y la correlación de orden es 0,88. Los ajustes se hicieron mirando esos mismos proyectos, así que no es una validación independiente.
+Las rúbricas se contrastan con 36 proyectos públicos (`backend/tests/calibracion`). La banda esperada de cada uno la puso otro modelo sin conocer la fórmula. Con el método 3, la nota cae dentro de la banda en 16 de 36 (igual que con el 2; con el 1 eran 8) y la correlación de orden es 0,88. El método 4 no cambia la fórmula, solo lee más archivos y encuentra más dependencias: de los 36, solo varía lo medido en uno (la plantilla de FastAPI). Los ajustes se hicieron mirando esos mismos proyectos, así que no es una validación independiente.
 
 Donde más se desvía: proyectos pequeños o abandonados salen mejor de lo esperado, porque el abandono solo pone techo, y dos aplicaciones inseguras (`dvpwa` y `govwa`) se escapan porque su fallo cruza de un archivo a otro.
 

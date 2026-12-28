@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.analyzers.base import tabla_de_toml
+from app.analyzers.base import arbol_de_python, tabla_de_toml
 from app.analyzers.repository.code_quality import CodeQualityAnalyzer
 from app.analyzers.repository.paquetes import recoger_paquetes
 from app.analyzers.repository.sin_dependencias import _pyproject_declara
@@ -72,10 +72,21 @@ def test_se_lee_la_sintaxis_de_python_3_12(tmp_path):
     'try:\n    x = t"{1}"\nexcept KeyError, errores.Otro:\n    pass\n',
     'x = t"{a["b"]}"\n',
     "type A[T = int] = list[T]\n",
+    "type A[T = dict[str, list[set[int]]]] = list[T]\n",
     "class A[T: Base = dict[str, int], U = int](Base[T]):\n    def f[V = str](self, x=[1]) -> V: ...\n",
 ])
 def test_se_lee_la_sintaxis_de_python_3_13_y_3_14(tmp_path, moderno):
     assert _aviso(_calidad(tmp_path, {"moderno.py": moderno})) is None
+
+
+@pytest.mark.parametrize("texto", [
+    'x=t"{a}"\n' * 60_000, 'x=f"{a}"\n' * 60_000, 'x=t"{a}"\n' * 30_000 + 'x=f"{a}"\n' * 30_000,
+    "class A[\n" * 60_000, "type A[T=[[[\n" * 40_000, "try: pass\nexcept a, " + "a, " * 100_000,
+], ids=["t", "f", "mezcla", "class", "type", "except"])
+def test_leer_python_no_se_atasca(texto):
+    inicio = time.perf_counter()
+    arbol_de_python(texto)
+    assert time.perf_counter() - inicio < 5
 
 
 def test_una_suma_larguisima_no_tumba_ninguna_comprobacion(tmp_path):
@@ -98,9 +109,11 @@ def _hallazgo(tipo, titulo, ruta=None):
 
 def test_lo_que_hoy_no_se_pudo_leer_no_sale_como_resuelto():
     (nuevo,) = solo_de_uno(_guardado("z.py"), _guardado()) - _guardado()
-    assert lo_encontro(nuevo, _hallazgo("security", "Hay errores que se ignoran en silencio", "z.py"))
+    assert lo_encontro(nuevo, _hallazgo("security", "2 archivos descartan errores en silencio", "z.py"))
     assert lo_encontro(nuevo, _hallazgo("structure", "Hay 3 funciones demasiado largas", "otro.py"))
-    assert not lo_encontro(nuevo, _hallazgo("security", "Secreto expuesto: AWS", "clave.txt"))
+    assert not lo_encontro(nuevo, _hallazgo("security", "Secreto expuesto: AWS", "z.py"))
+    assert not lo_encontro(nuevo, _hallazgo("documentation", "Falta el README"))
+    assert not lo_encontro(nuevo, _hallazgo("test_coverage", "El proyecto no tiene tests"))
     assert not lo_encontro(nuevo, _hallazgo("dependency", "Dependencia vulnerable: flask"))
 
 
