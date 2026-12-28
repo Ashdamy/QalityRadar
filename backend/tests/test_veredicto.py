@@ -42,7 +42,7 @@ def test_bordes_de_la_nota_sin_hallazgos_graves(nota, nivel):
 def test_un_alto_condiciona_aunque_la_nota_sea_buena():
     v = calcular_veredicto(70, [h("high")], 90)
     assert v["nivel"] == APTO_CONDICIONADO
-    assert "Hay 1 hallazgo alto en Seguridad" in v["motivos"]
+    assert "Hay 1 hallazgo grave en Seguridad" in v["motivos"]
 
 
 def test_sin_altos_ni_criticos_con_buena_nota_es_apto():
@@ -69,8 +69,8 @@ def test_los_hallazgos_se_agrupan_por_area_y_en_plural():
         90,
     )
     # Dependencias vulnerables son seguridad; la cobertura de pruebas, fiabilidad.
-    assert "Hay 2 hallazgos altos en Seguridad" in v["motivos"]
-    assert "Hay 1 hallazgo alto en Fiabilidad" in v["motivos"]
+    assert "Hay 2 hallazgos graves en Seguridad" in v["motivos"]
+    assert "Hay 1 hallazgo grave en Fiabilidad" in v["motivos"]
 
 
 # --- Provisional -------------------------------------------------------------------
@@ -177,7 +177,7 @@ def test_la_api_devuelve_el_veredicto(analisis_guardado):
     assert v["nivel"] == APTO_CONDICIONADO
     assert v["etiqueta"] == "Apto condicionado"
     assert v["provisional"] is True  # confianza 40
-    assert "Hay 1 hallazgo alto en Seguridad" in v["motivos"]
+    assert "Hay 1 hallazgo grave en Seguridad" in v["motivos"]
     assert v["aviso"] == TEXTO_FIJO
     assert navegador.get(f"/api/analyses/{en_marcha}").json()["verdict"] is None
 

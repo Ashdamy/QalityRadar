@@ -77,7 +77,7 @@ test.describe("Flujo de URL, de principio a fin", () => {
 
     // -- Quitar un pin simula la nota, y se puede deshacer -----------------
     await page.getByRole("button", { name: /^(Empezar por lo más grave|Ver qué arreglar)$/ }).click();
-    await panel.getByRole("button", { name: /^Quitar este pin: / }).click();
+    await panel.getByRole("button", { name: /^Quitar este pin/ }).click();
     await expect(page.getByText(/^Nota simulada: \d+ de 100/)).toBeAttached();
     await panel.getByRole("button", { name: "Volver a la nota" }).click();
     await page.getByRole("button", { name: "Volver a hoy" }).click();

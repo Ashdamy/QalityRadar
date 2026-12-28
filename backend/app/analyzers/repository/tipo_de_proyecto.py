@@ -8,12 +8,14 @@ En la duda se dice que no. Tratar una aplicacion como libreria le quitaria
 exigencias que si le corresponden.
 """
 
+import ast
 import json
 import re
 import tomllib
 from pathlib import Path
 
-from app.analyzers.base import archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
+from app.analyzers.base import arbol_de_python, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
+from app.analyzers.repository.rutas import es_material_ficticio
 
 CONTENEDORES = (
     "Dockerfile", "Containerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml",
@@ -58,7 +60,51 @@ def _de_npm(repo_dir: Path) -> bool:
     return bool(paquete.get("main")) and "start" not in (guiones if isinstance(guiones, dict) else {})
 
 
+# Crear una de estas es montar una web, no publicar un paquete.
+_CREA_UNA_WEB = {"Flask", "FastAPI", "Starlette", "Sanic", "Quart", "Litestar", "Bottle", "Dash"}
+# Se ejecutan al programar, no son el programa.
+_GUIONES_DE_DESARROLLO = {"setup.py", "conftest.py", "noxfile.py", "tasks.py", "fabfile.py", "versioneer.py", "release.py"}
+_SE_EJECUTA = re.compile(r"^if\s+__name__\s*==\s*['\"]__main__['\"]", re.MULTILINE)
+_CARPETAS_AJENAS = {"node_modules", "venv", ".venv", "vendor", "site-packages"}
+
+
+def _arranca_con_python(repo_dir: Path) -> bool:
+    """Monta una web, o tiene en la raiz un guion que se ejecuta.
+
+    Un `pyproject.toml` de paquete se lo puede poner cualquiera, y muchas
+    aplicaciones lo llevan: no basta para darla por libreria.
+    """
+    for p in archivos_del_repositorio(repo_dir):
+        if p.suffix != ".py" or p.name in _GUIONES_DE_DESARROLLO or not p.is_file():
+            continue
+        relativa = p.relative_to(repo_dir)
+        if es_material_ficticio(relativa.as_posix()) or _CARPETAS_AJENAS.intersection(relativa.parts):
+            continue
+        texto = leer_texto(p)
+        if len(relativa.parts) == 1 and _SE_EJECUTA.search(texto):
+            return True
+        if any(f"{nombre}(" in texto for nombre in _CREA_UNA_WEB) and _crea_una_web(texto):
+            return True
+    return False
+
+
+def _crea_una_web(texto: str) -> bool:
+    # Con su gramatica y no con el texto: la documentacion de Flask lo escribe
+    # por todas partes sin hacerlo.
+    arbol = arbol_de_python(texto)
+    return arbol is not None and any(
+        isinstance(n, (ast.Assign, ast.AnnAssign))
+        and isinstance(n.value, ast.Call)
+        and getattr(n.value.func, "id", getattr(n.value.func, "attr", "")) in _CREA_UNA_WEB
+        for n in ast.walk(arbol)
+    )
+
+
 def _de_python(repo_dir: Path) -> bool:
+    return _es_paquete_de_python(repo_dir) and not _arranca_con_python(repo_dir)
+
+
+def _es_paquete_de_python(repo_dir: Path) -> bool:
     if re.search(r"\bsetup\s*\(", _texto(repo_dir, "setup.py")):
         return True
     try:

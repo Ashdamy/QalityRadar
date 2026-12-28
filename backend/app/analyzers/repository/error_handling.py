@@ -15,7 +15,7 @@ import ast
 import re
 from pathlib import Path
 
-from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, leer_texto
+from app.analyzers.base import AnalyzerResult, FindingData, arbol_de_python, archivos_del_repositorio, leer_texto
 from app.analyzers.repository.rutas import es_material_ficticio
 from app.analyzers.repository.tipo_de_proyecto import es_libreria
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
@@ -27,11 +27,11 @@ MAX_FILES_TO_READ = 1500
 
 # Manejo de errores explicito.
 _TRY = re.compile(
-    r"^\s*(try\s*[:{]|catch\s*\(|rescue\b)|\.catch\(|\bcatch\s*[({]|\berr != nil\b|\bResult<|\bdo \{", re.MULTILINE
+    r"^[ \t]*(try\s*[:{]|catch\s*\(|rescue\b)|\.catch\(|\bcatch\s*[({]|\berr != nil\b|\bResult<|\bdo \{", re.MULTILINE
 )
 # Capturas que se tragan el error sin hacer nada: el fallo desaparece sin
 # rastro, que es peor que no capturarlo.
-_SILENT_JS = re.compile(r"catch\s*(\([^)]*\))?\s*\{\s*\}")
+_SILENT_JS = re.compile(r"catch\s*+(\([^)]{0,300}+\)\s*+)?\{\s*+\}")
 # Lo que atrapa cualquier cosa. Ignorar una excepcion concreta es una decision.
 _GENERICAS = {"Exception", "BaseException"}
 
@@ -50,9 +50,8 @@ _RETRY = re.compile(r"\b(retry|retries|backoff|tenacity)\b", re.IGNORECASE)
 
 def _capturas_de_python(text: str) -> tuple[bool, bool]:
     """(descarta cualquier error en silencio, captura sin tipo)."""
-    try:
-        arbol = ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError):
+    arbol = arbol_de_python(text)
+    if arbol is None:
         return False, False
     lineas = text.splitlines()
     silencio = sin_tipo = False

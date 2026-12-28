@@ -3,8 +3,8 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { Degradados, hexagono, LLENA, Prisma, trazo, VACIA } from "@/components/informe/hexagonos";
 import estilos from "@/components/informe/informe.module.css";
-import type { AnalysisDimension, SinComprobar, Subcaracteristica } from "@/lib/api";
-import { aspecto, aspectosAfectados } from "@/lib/aspectos";
+import type { AnalysisDimension, Arreglo, SinComprobar, Subcaracteristica } from "@/lib/api";
+import { aspecto, aspectosAfectados, problemasDe } from "@/lib/aspectos";
 import { nombreCorto, splitDimensionName } from "@/lib/dimensiones";
 
 const LADO = 74;
@@ -31,6 +31,8 @@ interface Pieza {
   parte: number | null;
   // Lo que faltó por comprobar, si deja esta parte en el aire.
   faltan: SinComprobar[];
+  // Los pines que hablan de esta parte, aunque no le quiten puntos.
+  problemas: Arreglo[];
   x: number;
   y: number;
 }
@@ -46,18 +48,16 @@ function parteDe(s: Subcaracteristica): number | null {
   return s.measured && s.max ? Math.min(1, (s.earned ?? 0) / s.max) : null;
 }
 
-/** Las de la norma; si una característica no trae ninguna, las que tenga. */
+/** Todas: las que no son de la norma también cuentan para la nota. */
 function piezasDe(d: AnalysisDimension): Subcaracteristica[] {
-  const subs = d.subcharacteristics ?? [];
-  const norma = subs.filter((s) => s.iso);
-  return norma.length > 0 ? norma : subs;
+  return d.subcharacteristics ?? [];
 }
 
 /**
  * Una columna por característica, la más larga en el centro. En cada una, lo
  * más alto al fondo: así ninguna pieza tapa a otra.
  */
-function repartir(caracteristicas: AnalysisDimension[], sinMirar: SinComprobar[]) {
+function repartir(caracteristicas: AnalysisDimension[], sinMirar: SinComprobar[], arreglos: Arreglo[]) {
   const largas = caracteristicas
     .filter((d) => piezasDe(d).length > 0)
     .sort((a, b) => piezasDe(b).length - piezasDe(a).length);
@@ -82,6 +82,7 @@ function repartir(caracteristicas: AnalysisDimension[], sinMirar: SinComprobar[]
         parte: parteDe(sub),
         // Las comprobaciones que pueden faltar son las del código.
         faltan: origin === "produccion" ? [] : sinMirar.filter((f) => aspectosAfectados(f.id).includes(sub.name)),
+        problemas: problemasDe(sub.name, d.name, arreglos),
         x,
         y: arriba + i * ENTRE_FILAS,
       }),
@@ -93,9 +94,15 @@ function repartir(caracteristicas: AnalysisDimension[], sinMirar: SinComprobar[]
 
 function estado(p: Pieza): { texto: string; clase: string } {
   if (p.parte === null) return { texto: "No lo medimos", clase: "text-muted" };
+  if (p.parte === 1 && p.problemas.length > 0) return { texto: "Lo tienes, con algo que mirar", clase: "text-[#f1c860]" };
   if (p.parte === 1) return { texto: "Lo tienes", clase: "text-good" };
   if (p.parte === 0) return { texto: "Lo miramos y falta", clase: "text-bad" };
   return { texto: "Lo tienes a medias", clase: "text-accent" };
+}
+
+/** Con todos los puntos y sin nada que lo ponga en duda. */
+function entera(p: Pieza): boolean {
+  return p.parte === 1 && p.faltan.length === 0 && p.problemas.length === 0;
 }
 
 function Visto({ className }: { className: string }) {
@@ -114,7 +121,17 @@ function Visto({ className }: { className: string }) {
   );
 }
 
-function Muestra({ relleno, borde, grosor = 1.2, puntos }: Record<"relleno" | "borde", string> & { grosor?: number; puntos?: boolean }) {
+/** Lo que lleva encima una parte que cuenta para la nota y no es de la norma. */
+const FUERA_DE_LA_NORMA = { fill: "none", stroke: "oklch(0.2 0.05 210 / 0.75)", strokeWidth: 1.6 };
+const FUERA_Y_VACIA = { ...FUERA_DE_LA_NORMA, stroke: "oklch(0.62 0.04 210)" };
+
+function Muestra({
+  relleno,
+  borde,
+  grosor = 1.2,
+  puntos,
+  dentro,
+}: Record<"relleno" | "borde", string> & { grosor?: number; puntos?: boolean; dentro?: boolean }) {
   return (
     <svg width="26" height="15" viewBox="0 0 26 15" aria-hidden="true" className="shrink-0">
       <path
@@ -124,6 +141,7 @@ function Muestra({ relleno, borde, grosor = 1.2, puntos }: Record<"relleno" | "b
         strokeWidth={grosor}
         strokeDasharray={puntos ? "2.5 2.5" : undefined}
       />
+      {dentro && <path d={trazo(hexagono(13, 7.5, 6.5))} {...FUERA_DE_LA_NORMA} strokeWidth={1.2} />}
     </svg>
   );
 }
@@ -136,12 +154,14 @@ function Muestra({ relleno, borde, grosor = 1.2, puntos }: Record<"relleno" | "b
 export function Terreno({
   caracteristicas,
   sinMirar,
+  arreglos,
   delCodigo,
   donde,
   selector,
 }: {
   caracteristicas: AnalysisDimension[];
   sinMirar: SinComprobar[];
+  arreglos: Arreglo[];
   // Si son de un repositorio: los logros están escritos para el código.
   delCodigo: boolean;
   // "en el código" o "en producción", cuando el análisis tiene los dos.
@@ -149,13 +169,13 @@ export function Terreno({
   selector?: ReactNode;
 }) {
   const [elegida, setElegida] = useState<string | null>(null);
-  const { piezas, columnas } = repartir(caracteristicas, sinMirar);
+  const { piezas, columnas } = repartir(caracteristicas, sinMirar, arreglos);
   if (piezas.length === 0) return null;
 
   const pieza = piezas.find((p) => p.id === elegida);
   const norma = piezas.filter((p) => p.sub.iso);
   const logros = piezas
-    .filter((p) => p.parte === 1 && p.faltan.length === 0)
+    .filter(entera)
     .map((p) => (delCodigo && aspecto(p.nombre)?.logro) || `${p.nombre}: todos los puntos`);
   const provisionales = piezas.some((p) => p.parte !== null && p.faltan.length > 0);
 
@@ -212,11 +232,21 @@ export function Terreno({
                       <strong className="font-semibold text-[#f1c860]">Provisional.</strong> {f.detail}
                     </p>
                   ))}
+                {pieza.problemas.length > 0 && (
+                  <div>
+                    <p>Lo que vimos:</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-5">
+                      {pieza.problemas.map((a) => (
+                        <li key={a.id}>{a.title}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {pieza.sub.origin && ORIGEN[pieza.sub.origin] && (
                   <p className="text-[15px] text-muted">{ORIGEN[pieza.sub.origin]}</p>
                 )}
                 {!pieza.sub.iso && (
-                  <p className="text-[15px] text-muted">Suma puntos, pero no es una parte de ISO/IEC 25010.</p>
+                  <p className="text-[15px] text-muted">Cuenta para la nota, pero no es una parte de ISO/IEC 25010.</p>
                 )}
                 <button
                   type="button"
@@ -306,7 +336,13 @@ export function Terreno({
                         claseDeLaCara={estilos.cara}
                       />
                     )}
-                    {p.parte === 1 && p.faltan.length === 0 && (
+                    {!p.sub.iso && (
+                      <path
+                        d={trazo(hexagono(p.x, p.y - alto, LADO * 0.58))}
+                        {...(p.parte ? FUERA_DE_LA_NORMA : FUERA_Y_VACIA)}
+                      />
+                    )}
+                    {entera(p) && (
                       <path
                         d={`M${p.x - 9} ${p.y - alto}l6 5.5 12-11`}
                         fill="none"
@@ -337,6 +373,12 @@ export function Terreno({
           <li>
             <Muestra relleno="url(#terreno-vacia)" borde="oklch(0.48 0.03 215)" />
             Lo miramos y falta
+          </li>
+        )}
+        {piezas.some((p) => !p.sub.iso) && norma.length > 0 && (
+          <li>
+            <Muestra relleno="url(#terreno-llena)" borde="none" dentro />
+            Cuenta para la nota, pero no es de la norma
           </li>
         )}
         {provisionales && (

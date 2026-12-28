@@ -8,8 +8,8 @@ tambien para los analisis antiguos.
 Reglas, gana el caso mas severo:
 
 - No apto: nota menor de 40, o algun hallazgo critico.
-- Apto condicionado: nota entre 40 y 59, o algun hallazgo alto.
-- Apto: nota de 60 o mas y ningun hallazgo alto ni critico.
+- Apto condicionado: nota entre 40 y 59, o algun hallazgo grave.
+- Apto: nota de 60 o mas y ningun hallazgo grave ni critico.
 - No evaluable: el analisis termino sin nota porque no hay codigo que leer. Un
   hallazgo critico sigue siendo no apto.
 
@@ -63,7 +63,7 @@ _AREA = {
     "compatibility": "Compatibilidad",
 }
 
-_GRAVEDAD = {"critical": ("crítico", "críticos"), "high": ("alto", "altos")}
+_GRAVEDAD = {"critical": ("crítico", "críticos"), "high": ("grave", "graves")}
 
 
 def _nota_legible(nota: float) -> str:
@@ -127,7 +127,7 @@ def calcular_veredicto(
     if nota >= NOTA_APTO:
         motivo_nota = f"La nota global es {legible}, igual o superior a 60"
         if not criticos and not altos and not esenciales:
-            motivo_nota += ", y no hay hallazgos altos ni críticos"
+            motivo_nota += ", y no hay hallazgos graves ni críticos"
     elif nota >= NOTA_CONDICIONADO:
         motivo_nota = f"La nota global es {legible}, entre 40 y 59"
     else:

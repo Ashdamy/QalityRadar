@@ -116,9 +116,11 @@ def test_build_se_mira_solo_si_tiene_un_servidor(monkeypatch, tmp_path, archivos
 def test_el_vendor_de_go_se_omite_y_uno_cualquiera_no(monkeypatch, tmp_path):
     _escribe(tmp_path, **{"vendor/modules.txt": "", "vendor/x/a.go": "package x"})
     assert "--exclude vendor " not in _orden(monkeypatch, tmp_path)[0]
-    _escribe(tmp_path, **{"go.mod": "module x"})
-    assert "--exclude vendor " in _orden(monkeypatch, tmp_path)[0]
-    r = _analizar(monkeypatch, tmp_path, [_caso(ruta="/repo/vendor/x/a.go")])
+    _escribe(tmp_path, **{"go.mod": "module x\nrequire x/y v1.0.0", "vendor/modules.txt": "# x/y v1.0.0\n", "vendor/x/y/b.go": "package y"})
+    orden, r = _orden(monkeypatch, tmp_path)
+    assert "--exclude vendor/x/y " in orden and "--exclude vendor " not in orden
+    assert r.metrics["third_party_packages"] == 1
+    r = _analizar(monkeypatch, tmp_path, [_caso(ruta="/repo/vendor/x/y/b.go")])
     assert r.findings == []
 
 

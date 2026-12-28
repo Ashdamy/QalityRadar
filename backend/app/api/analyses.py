@@ -32,7 +32,7 @@ from app.services.rate_limit_service import (
     check_sonar_import,
     release,
 )
-from app.services.scoring_service import calculate_overall_score, score_dimension, subcharacteristics
+from app.services.scoring_service import METODO, calculate_overall_score, score_dimension, subcharacteristics
 from app.services.sonar_service import SonarError, clave_valida, obtener_metricas
 from app.services.comparison_service import pendientes_de
 from app.services.comprobaciones import confianza_a_ensenar, sin_comprobar_de
@@ -358,6 +358,12 @@ def import_sonar_metrics(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Solo se pueden importar métricas a un análisis de repositorio terminado.",
+        )
+    if (analysis.raw_data or {}).get("method", 1) != METODO:
+        # Repuntuar solo una parte dejaria una nota hecha con dos formulas.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Este análisis se puntuó con una fórmula anterior. Vuelve a analizar el proyecto y después importa las métricas.",
         )
     mantenibilidad = db.scalar(
         select(Dimension).where(Dimension.analysis_id == analysis.id, Dimension.name == "maintainability")

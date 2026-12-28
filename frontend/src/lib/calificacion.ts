@@ -33,14 +33,6 @@ export const COLOR_PROBLEMA: Record<AnalysisFinding["severity"], string> = {
   info: "oklch(0.72 0.06 250)",
 };
 
-export const SEVERIDAD: Record<AnalysisFinding["severity"], { gravedad: string; color: string }> = {
-  critical: { gravedad: "Crítica", color: "#f58c78" },
-  high: { gravedad: "Alta", color: "#f58c78" },
-  medium: { gravedad: "Media", color: "#f1c860" },
-  low: { gravedad: "Baja", color: "#a9b8d3" },
-  info: { gravedad: "Informativa", color: "#a9b8d3" },
-};
-
 /** La gravedad de un problema, para decirla delante de dónde está. */
 export const GRAVEDAD: Record<AnalysisFinding["severity"], string> = {
   critical: "Crítico",

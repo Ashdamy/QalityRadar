@@ -10,6 +10,7 @@ Todo es interpretar JSON, TOML o texto: no se ejecuta nada del proyecto.
 
 import json
 import re
+import sys
 import tomllib
 from collections import defaultdict
 from collections.abc import Iterator
@@ -17,7 +18,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from app.analyzers.base import archivos_del_repositorio, leer_texto
-from app.analyzers.repository.rutas import DIRECTORIOS_DE_EJEMPLO, DIRECTORIOS_DE_PRUEBA
+from app.analyzers.repository.rutas import DIRECTORIOS_DE_EJEMPLO, DIRECTORIOS_DE_PRUEBA, es_archivo_de_prueba
 from app.analyzers.repository.structure import IGNORED_DIRECTORIES
 from app.analyzers.repository.tipo_de_proyecto import declara_lo_que_instala
 
@@ -138,10 +139,17 @@ def _json(path: Path, tope: int = MAX_BYTES_DE_BLOQUEO) -> dict:
 
 
 def _toml(path: Path) -> dict:
+    texto = leer_texto(path, MAX_BYTES_DE_BLOQUEO)
+    texto = "\n".join("" if _clave_sin_fin(linea) else linea for linea in texto.split("\n"))
     try:
-        return tomllib.loads(leer_texto(path, MAX_BYTES_DE_BLOQUEO))
+        return tomllib.loads(texto)
     except (tomllib.TOMLDecodeError, RecursionError):
         return {}
+
+
+def _clave_sin_fin(linea: str) -> bool:
+    """`a.a.a.a...`: el interprete tarda minutos. Se quita esa linea, no el archivo entero."""
+    return linea.count(".") > 1000 and re.sub(r"\"[^\"]*\"|'[^']*'", "", linea).partition("#")[0].count(".") > 1000
 
 
 def _tabla(valor) -> dict:
@@ -343,13 +351,82 @@ def _normalizado(nombre: str) -> str:
 
 
 def _de_requirements(ruta: str, path: Path, archivos: dict[str, Path]) -> list[Paquete]:
+    dev = _REQUISITOS_DE_DESARROLLO.search(PurePosixPath(ruta).name) is not None
+    leidos = [p for p in (_de_requisito(linea, dev=dev, archivo=ruta) for linea in _lineas(leer_texto(path))) if p]
+    if dev or "/" in ruta or not declara_lo_que_instala(path.parent):
+        return leidos
     # Lo que instala quien usa una libreria va en su `pyproject.toml` o su
-    # `setup.py`; el `requirements.txt` es para quien la programa.
-    dev = _REQUISITOS_DE_DESARROLLO.search(PurePosixPath(ruta).name) is not None or (
-        "/" not in ruta and declara_lo_que_instala(path.parent)
-    )
-    paquetes = [_de_requisito(linea, dev=dev, archivo=ruta) for linea in _lineas(leer_texto(path))]
-    return [p for p in paquetes if p]
+    # `setup.py`; el `requirements.txt` es para quien la programa. Salvo lo que
+    # el codigo usa: esa es la version con la que se prueba y se recomienda.
+    # Que el paquete lo declare no lo cambia, o bastaria nombrarlo para esconderlo.
+    usado = _importado(archivos)
+    conocidos = {_modulo(p.name) for p in leidos + _declarados(archivos)}
+    propios = {parte.lower() for ruta in archivos for parte in PurePosixPath(ruta).with_suffix("").parts}
+    # Lo que se importa y no se llama como ningun paquete: `git` es de `gitpython`.
+    sin_dueno = {
+        m for m in usado - conocidos - propios - {m.lower() for m in sys.stdlib_module_names} if len(m) > 2
+    }
+
+    def se_usa(p: Paquete) -> bool:
+        junto = _normalizado(p.name).replace("-", "")
+        return _modulo(p.name) in usado | _SE_EJECUTAN or any(m.replace("_", "") in junto for m in sin_dueno)
+
+    return [replace(p, dev=not se_usa(p)) for p in leidos]
+
+
+def _declarados(archivos: dict[str, Path]) -> list[Paquete]:
+    """Lo que el propio paquete dice que instala."""
+    lista = _de_pyproject("pyproject.toml", archivos["pyproject.toml"], archivos) if "pyproject.toml" in archivos else []
+    for nombre in ("setup.py", "setup.cfg"):
+        if nombre in archivos:
+            # Cada nombre va en su linea o entre comillas.
+            trozos = re.split(r"[\n'\"]", _sin_comentarios(leer_texto(archivos[nombre])))
+            lista += [p for p in (_de_requisito(t, dev=False, archivo=nombre) for t in trozos) if p]
+    return lista
+
+
+def _sin_comentarios(texto: str) -> str:
+    return re.sub(r"#[^\n]*", "", texto)
+
+
+# La linea entera: en la documentacion hay frases que empiezan por `from the`.
+_IMPORTA = re.compile(
+    r"^[ \t]*+(?:from[ \t]++(\w++)[\w.]*+[ \t]++import\b"
+    r"|import[ \t]++(\w[\w.]*+(?:[ \t]++as[ \t]++\w++)?(?:[ \t]*+,[ \t]*+\w[\w.]*+(?:[ \t]++as[ \t]++\w++)?)*+)"
+    r"[ \t]*+(?:[#;\\\\].*)?\r?$)",
+    re.MULTILINE,
+)
+# Los que se instalan con un nombre y se importan con otro.
+_MODULOS = {
+    "pyyaml": "yaml", "pillow": "pil", "beautifulsoup4": "bs4", "scikit-learn": "sklearn", "pyjwt": "jwt",
+    "python-jose": "jose", "pycryptodome": "crypto", "opencv-python": "cv2", "python-dateutil": "dateutil",
+    "djangorestframework": "rest_framework", "psycopg2-binary": "psycopg2", "mysqlclient": "mysqldb",
+    "python-multipart": "multipart", "protobuf": "google", "pymupdf": "fitz", "scikit-image": "skimage",
+}
+
+
+# Hacen falta para funcionar, pero el codigo no los importa: los servidores se
+# lanzan a mano y los controladores los carga la biblioteca de la base de datos.
+_SE_EJECUTAN = {
+    "gunicorn", "uvicorn", "hypercorn", "daphne", "waitress", "uwsgi", "granian", "gevent", "eventlet", "celery",
+    "psycopg", "psycopg2", "asyncpg", "mysqldb", "pymysql", "aiomysql", "aiosqlite", "whitenoise", "supervisor",
+}
+
+
+def _modulo(paquete: str) -> str:
+    nombre = _normalizado(paquete)
+    return _MODULOS.get(nombre, nombre.replace("-", "_"))
+
+
+def _importado(archivos: dict[str, Path]) -> set[str]:
+    """Los modulos que carga el codigo, sin contar las pruebas."""
+    modulos: set[str] = set()
+    for ruta, path in archivos.items():
+        if path.suffix != ".py" or path.name in ("setup.py", "noxfile.py") or es_archivo_de_prueba(ruta):
+            continue
+        for desde, lista in _IMPORTA.findall(leer_texto(path)):
+            modulos.update([desde] if desde else (m.strip().split(".")[0].split(" ")[0] for m in lista.split(",")))
+    return {m.lower() for m in modulos if m}
 
 
 def _de_requisito(linea: str, *, dev: bool, archivo: str) -> Paquete | None:

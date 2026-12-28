@@ -50,6 +50,17 @@ function pesos(analysis: Analysis): Map<string, number> {
   );
 }
 
+/**
+ * Lo que sube la nota al quitar un arreglo, con los demás como estén. Cuenta
+ * los topes: arreglar algo pequeño no la mueve si queda un problema grave.
+ */
+export function loQueSube(analysis: Analysis, arreglo: Arreglo, resueltos: ReadonlySet<string>): number {
+  const sin = new Set(resueltos);
+  sin.delete(arreglo.id);
+  const con = new Set(sin).add(arreglo.id);
+  return Math.max(0, (simular(analysis, con).nota ?? 0) - (simular(analysis, sin).nota ?? 0));
+}
+
 /** Puntos que un arreglo suma a la nota global, antes de aplicar topes. */
 export function puntosDe(analysis: Analysis, arreglo: Arreglo): number {
   const peso = pesos(analysis);

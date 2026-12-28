@@ -12,6 +12,7 @@ from pathlib import Path
 
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
 
+from app.analyzers.repository.pruebas import comprueba_algo, prueba_dentro
 from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio
 
 # Directorios que no son codigo del proyecto y distorsionarian el conteo.
@@ -88,11 +89,11 @@ class StructureAnalyzer:
             if language:
                 languages[language] += 1
                 posix = relative.as_posix()
-                test_files += es_archivo_de_prueba(posix)
+                test_files += es_archivo_de_prueba(posix) and comprueba_algo(path)
                 if es_material_ficticio(posix) or ".min." in path.name.lower():
                     # Es codigo, pero no el que hay que mantener.
                     continue
-                if path.suffix.lower() == ".rs" and "#[cfg(test)]" in leer_texto(path):
+                if path.suffix.lower() == ".rs" and prueba_dentro(path):
                     test_files += 1
                 lines = _count_lines(path)
                 code_line_counts.append(lines)

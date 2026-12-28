@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from app.services import sonar_service
-from app.services.scoring_service import score_dimension, subcharacteristics
+from app.services.scoring_service import METODO, score_dimension, subcharacteristics
 from app.services.sonar_service import SONARCLOUD_URL, SonarError, clave_valida, obtener_metricas
 
 CLAVE = "mi-organizacion_mi-proyecto"
@@ -260,7 +260,8 @@ def analisis_de_repositorio():
         db.add_all([repo, app_web])
         db.flush()
         analisis = Analysis(id=uuid.uuid4(), user_id=usuario.id, repository_id=repo.id,
-                            analysis_type="repository", status="completed", overall_score=50, confidence_level=90)
+                            analysis_type="repository", status="completed", overall_score=50, confidence_level=90,
+                            raw_data={"method": METODO})
         de_url = Analysis(id=uuid.uuid4(), user_id=usuario.id, app_id=app_web.id,
                           analysis_type="url", status="completed", overall_score=50)
         db.add_all([analisis, de_url])
@@ -353,6 +354,25 @@ def test_solo_en_analisis_de_repositorio(monkeypatch, analisis_de_repositorio):
 
     assert navegador.post(f"/api/analyses/{de_url}/sonar", json={"project_key": CLAVE}).status_code == 409
     assert llamadas == []
+
+
+def test_no_mezcla_dos_formulas_en_un_analisis_antiguo(monkeypatch, analisis_de_repositorio):
+    """Solo se repuntua la mantenibilidad: el resto seguiria con las reglas viejas."""
+    from app.core.database import SessionLocal
+    from app.models.analysis import Analysis
+
+    navegador, analisis, _ = analisis_de_repositorio
+    with SessionLocal() as db:
+        db.get(Analysis, analisis).raw_data = {"method": METODO - 1}
+        db.commit()
+    vistas = _simular(monkeypatch, json=RESPUESTA_OK)
+    antes = navegador.get(f"/api/analyses/{analisis}").json()
+
+    respuesta = navegador.post(f"/api/analyses/{analisis}/sonar", json={"project_key": CLAVE})
+
+    assert respuesta.status_code == 409 and "Vuelve a analizar" in respuesta.json()["detail"]
+    assert not vistas
+    assert navegador.get(f"/api/analyses/{analisis}").json()["overall_score"] == antes["overall_score"]
 
 
 def test_no_se_importa_en_analisis_ajenos(monkeypatch, analisis_de_repositorio):
