@@ -14,7 +14,6 @@ from sqlalchemy import delete
 
 from app.core.database import SessionLocal
 from app.models.deployed_app import DeployedApp
-from app.models.monitor import Monitor
 from app.models.repository import Repository
 from app.models.user import User
 from app.services import monitor_service
@@ -252,7 +251,7 @@ def test_un_intervalo_no_permitido_cae_al_valor_por_defecto(contexto):
     assert monitor.check_interval_minutes in ALLOWED_INTERVALS
 
 
-def test_tras_muchos_fallos_seguidos_se_desactiva_solo(contexto, monkeypatch):
+def test_tras_muchos_fallos_seguidos_se_desactiva_solo(contexto, monkeypatch, caplog):
     """Un repositorio borrado o un token revocado no deben reintentarse
     eternamente."""
     db, user_id, repo_id, _ = contexto
@@ -263,6 +262,8 @@ def test_tras_muchos_fallos_seguidos_se_desactiva_solo(contexto, monkeypatch):
     for _ in range(MAX_CONSECUTIVE_FAILURES):
         check_monitor(db, monitor)
     assert monitor.is_active is False
+    # Que se apague solo tiene que poder verse sin abrir la base.
+    assert "apagado" in caplog.text
 
 
 def test_un_fallo_suelto_no_desactiva_nada(contexto, monkeypatch):

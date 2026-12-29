@@ -521,7 +521,7 @@ def logout(
         session_service.revoke(db, token)
         try:
             audit_service.registrar(db, audit_service.SALIDA, user_id=decode_refresh_token(token))
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110
             # Un token ilegible se cierra igual; simplemente no hay a quien
             # colgarle el evento.
             pass

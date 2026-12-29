@@ -313,7 +313,7 @@ def _lo_que_falta(canvas, faltan: list[dict]) -> float:
     canvas.setLineWidth(0.7)
     canvas.line(MARGEN, linea, ANCHO_HOJA - MARGEN, linea)
     y -= 9
-    for fila, alto in zip(filas, altos):
+    for fila, alto in zip(filas, altos, strict=True):
         for i, aviso in enumerate(fila):
             cursor = y
             for parrafo in aviso:

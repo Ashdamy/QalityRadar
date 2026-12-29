@@ -28,13 +28,28 @@ _ENV_ACCESS = re.compile(r"(os\.environ|os\.getenv|process\.env|ENV\[|System\.ge
 # Rutas absolutas de la maquina del autor: rompen la portabilidad.
 _ABSOLUTE_PATH = re.compile(r"['\"](?:[A-Za-z]:\\\\?Users\\\\|/home/|/Users/)[^'\"]{3,}['\"]")
 
+PLANTILLAS_DE_ENTORNO = (".env.example", ".env.sample", ".env.template")
 IAC_FILES = ("terraform", "ansible", "helm", "k8s", "kubernetes")
 
 
 def _sin_pruebas_de_rust(texto: str) -> str:
     """Rust escribe las pruebas al final del archivo, y la documentacion en `///`."""
     codigo = texto.split("#[cfg(test)]", 1)[0]
-    return "\n".join(l for l in codigo.splitlines() if not l.lstrip().startswith("//"))
+    return "\n".join(linea for linea in codigo.splitlines() if not linea.lstrip().startswith("//"))
+
+
+def _hay_plantilla_de_entorno(repo_dir: Path) -> bool:
+    """En cualquier parte del proyecto: con `backend/` y `frontend/` va dentro.
+
+    El de un ejemplo o el de las pruebas no explica como configurar el programa.
+    """
+    for path in archivos_del_repositorio(repo_dir):
+        if path.name not in PLANTILLAS_DE_ENTORNO or not path.is_file():
+            continue
+        relativa = path.relative_to(repo_dir)
+        if not IGNORED_DIRECTORIES.intersection(relativa.parts) and not es_material_ficticio(relativa.as_posix()):
+            return True
+    return False
 
 
 class PortabilityAnalyzer:
@@ -73,9 +88,7 @@ class PortabilityAnalyzer:
         # Sin dependencias no hay versiones que bloquear: pedir un lockfile
         # seria pedir un archivo vacio.
         sin_dependencias = not has_lockfile and no_usa_dependencias(repo_dir)
-        has_env_example = any(
-            (repo_dir / name).is_file() for name in (".env.example", ".env.sample", ".env.template")
-        )
+        has_env_example = _hay_plantilla_de_entorno(repo_dir)
         has_iac = any((repo_dir / name).exists() for name in IAC_FILES)
 
         metrics = {

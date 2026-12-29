@@ -11,6 +11,7 @@ No hace falta migracion: la medicion se guarda en `analyses.raw_data`, que
 ya es donde viven las metricas medidas de un analisis de URL.
 """
 
+import logging
 import uuid
 from datetime import datetime, timezone
 
@@ -25,6 +26,8 @@ from app.models.deployed_app import DeployedApp
 from app.services.scoring_service import calculate_url_overall_score, score_url_dimension, subcharacteristics
 from app.utils.navegador import Contenedor, MedicionFallida, calificar, medir
 from app.utils.url_validation import UnsafeUrlError
+
+logger = logging.getLogger(__name__)
 
 PENDIENTE = "pending"
 HECHA = "ok"
@@ -85,6 +88,7 @@ def medir_y_anexar(analysis_id: str, medir_fn=medir) -> None:
             _guardar(db, analysis, {"status": FALLIDA, "reason": str(exc)[:200]})
             return
         except Exception:  # noqa: BLE001
+            logger.exception("fallo la medicion en navegador del analisis %s", analysis_id)
             _guardar(db, analysis, {"status": FALLIDA, "reason": "No se pudo medir en el navegador aislado."})
             return
 

@@ -9,6 +9,7 @@ La descarga pasa por `fetch_public_page`, que valida cada salto de
 redireccion contra SSRF.
 """
 
+import logging
 import uuid
 from datetime import datetime, timezone
 
@@ -41,6 +42,8 @@ from app.services.summary_service import build_analysis_summary
 from app.utils.safe_http import fetch_public_page
 from app.utils.url_validation import UnsafeUrlError
 from app.utils.direcciones import sin_consulta
+
+logger = logging.getLogger(__name__)
 
 ANALYZERS = (
     SecurityHeadersAnalyzer(),
@@ -92,6 +95,7 @@ def run_url_analysis(analysis_id: str) -> None:
             try:
                 results.append(analyzer.analyze(fetched))
             except Exception:  # noqa: BLE001
+                logger.exception("fallo el analizador %s", getattr(analyzer, "name", analyzer))
                 continue
 
         if not results:
@@ -184,7 +188,7 @@ def _liberar_hueco(db, analysis_id: str) -> None:
             release(fila.user_id, analysis_id)
     except Exception:  # noqa: BLE001
         # Nunca debe tapar el resultado real del analisis.
-        pass
+        logger.warning("no se pudo liberar el hueco del analisis %s", analysis_id, exc_info=True)
 
 
 def _encolar_medicion(db, analysis) -> None:
@@ -194,6 +198,7 @@ def _encolar_medicion(db, analysis) -> None:
     try:
         queue_medicion_navegador(str(analysis.id))
     except Exception:  # noqa: BLE001
+        logger.exception("no se pudo encolar la medicion en navegador")
         analysis.raw_data = {
             **(analysis.raw_data or {}),
             "browser": {"status": "failed", "reason": "No se pudo programar la medición en navegador."},
@@ -211,4 +216,5 @@ def _avisar_de_cambios(db, analysis) -> None:
     try:
         persist_notifications(db, analysis)
     except Exception:  # noqa: BLE001
+        logger.exception("no se pudieron guardar los avisos de un analisis")
         db.rollback()

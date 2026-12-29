@@ -11,6 +11,7 @@ hasta que la pagina es usable ni el arbol de accesibilidad final.
 
 import re
 from collections import Counter
+from itertools import pairwise
 from urllib.parse import urlparse
 
 from app.analyzers.base import AnalyzerResult, FindingData
@@ -254,7 +255,7 @@ class AccessibilityAnalyzer:
         # encabezados de un lector de pantalla.
         niveles = [int(n) for n in _HEADING.findall(html)]
         saltos = sum(
-            1 for anterior, actual in zip(niveles, niveles[1:]) if actual - anterior > 1
+            1 for anterior, actual in pairwise(niveles) if actual - anterior > 1
         )
 
         # Zoom bloqueado: impide ampliar a quien lo necesita para leer.

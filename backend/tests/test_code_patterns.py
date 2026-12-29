@@ -143,11 +143,13 @@ def test_las_reglas_dan_la_gravedad_que_dice_el_documento():
     vistas = 0
     for archivo in reglas.glob("*.yml"):
         for bloque in archivo.read_text(encoding="utf-8").split("\n  - id: ")[1:]:
-            dato = lambda campo: re.search(rf"^\s+{campo}: (\S+)", bloque, re.M).group(1)
-            gravedad = code_patterns._gravedad(dato("grupo"), dato("certeza"), dato("severity"))
-            if dato("grupo") == "redireccion-abierta":
+            grupo, certeza, severidad = (
+                re.search(rf"^\s+{campo}: (\S+)", bloque, re.M).group(1) for campo in ("grupo", "certeza", "severity")
+            )
+            gravedad = code_patterns._gravedad(grupo, certeza, severidad)
+            if grupo == "redireccion-abierta":
                 assert gravedad == "medium", bloque[:40]
-            if dato("certeza") == "alta":
+            if certeza == "alta":
                 assert gravedad in code_patterns.CONFIRMADAS, bloque[:40]
             vistas += 1
     assert vistas > 30

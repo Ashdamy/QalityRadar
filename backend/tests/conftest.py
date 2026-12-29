@@ -136,7 +136,7 @@ def _sin_limite_de_registros_por_ip():
             cliente = limites._client()
             for clave in cliente.scan_iter("ratelimit:registrations:*"):
                 cliente.delete(clave)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110
             # Sin Redis hay pruebas que igualmente no pueden correr; no es
             # cosa de esta fixture decidirlo.
             pass

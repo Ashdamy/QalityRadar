@@ -70,6 +70,8 @@ jobs:
           echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_')" >> "$GITHUB_ENV"
       - run: pip install --require-hashes -r requirements.txt
+      # Fuera de requirements.txt: es para programar, no llega al despliegue.
+      - run: pip install ruff==0.17.8 && ruff check --output-format=github .
       # Sobre una base vacia: de paso se comprueba que las migraciones llegan
       # hasta el final desde cero, que es lo que hace un despliegue nuevo.
       - run: alembic upgrade head

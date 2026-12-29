@@ -14,11 +14,14 @@ hace falta tener guardado.
 """
 
 import ipaddress
+import logging
 import uuid
 
 from sqlalchemy.orm import Session
 
 from app.models.auth_event import AuthEvent
+
+logger = logging.getLogger(__name__)
 
 REGISTRO = "registro"
 ENTRADA = "entrada"
@@ -67,6 +70,7 @@ def registrar(
         )
         db.flush()
     except Exception:  # noqa: BLE001
+        logger.exception("no se pudo guardar el evento de auditoria %s", evento)
         db.rollback()
 
 
