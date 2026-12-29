@@ -88,7 +88,9 @@ def test_que_lo_tenga_la_parte_pequena_no_acredita_al_resto(tmp_path):
 
     assert resultado.metrics["has_linter_config"] is False
     assert resultado.metrics["has_dependency_manifest"] is False
-    assert any("linter" in f.title for f in resultado.findings)
+    # Hay linter, pero no llega: decir que no se encontro ninguno seria falso.
+    aviso = next(f for f in resultado.findings if "linter" in f.title)
+    assert "no alcanza a la mitad" in aviso.title and "`frontend/`" in aviso.description
 
 
 def test_el_de_un_ejemplo_o_el_de_un_paquete_instalado_no_cuenta(tmp_path):
@@ -105,6 +107,22 @@ def test_el_de_un_ejemplo_o_el_de_un_paquete_instalado_no_cuenta(tmp_path):
     assert metricas["has_dependency_manifest"] is False
 
 
+@pytest.mark.parametrize("copia", ["tienda/static/lib/editor", "static/editor", "third_party/editor", "a/b/editor"])
+def test_una_libreria_copiada_no_acredita_al_proyecto(tmp_path, copia):
+    """Trae su propio linter y su manifiesto, y puede tener mas archivos que el proyecto."""
+    _escribir(
+        tmp_path,
+        **_parte("tienda", ".py", 8), **_parte(copia, ".js", 9),
+        **{f"{copia}/.eslintrc": "{}", f"{copia}/package.json": "{}"},
+    )
+
+    resultado = StructureAnalyzer().analyze(tmp_path)
+
+    assert resultado.metrics["has_linter_config"] is False
+    assert resultado.metrics["has_dependency_manifest"] is False
+    assert any(f.title.startswith("Sin configuración de linter") for f in resultado.findings)
+
+
 def test_en_la_raiz_alcanza_a_todo(tmp_path):
     _escribir(tmp_path, **_parte("app", ".py", 6), **{"pyproject.toml": "[tool.ruff]\nline-length = 100\n"})
 
@@ -115,15 +133,18 @@ def test_en_la_raiz_alcanza_a_todo(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("ruta", "cuenta"),
+    ("ruta", "texto", "cuenta"),
     [
-        (".env.example", True),
-        ("backend/.env.example", True),
-        ("examples/demo/.env.example", False),
-        ("node_modules/x/.env.example", False),
+        (".env.example", "", True),
+        ("backend/.env.example", "CLAVE_JWT=", True),
+        ("docker/.env.example", "# comentario\nexport CLAVE_JWT=x", True),
+        ("viejo/copia/.env.example", "", False),
+        ("backend/.env.example", "OTRA_COSA=1", False),
+        ("examples/demo/.env.example", "CLAVE_JWT=", False),
+        ("node_modules/x/.env.example", "CLAVE_JWT=", False),
     ],
 )
-def test_la_plantilla_del_entorno_vale_dentro_de_cada_parte(tmp_path, ruta, cuenta):
-    _escribir(tmp_path, **{"backend/app.py": "import os\nos.getenv('X')", ruta: "X="})
+def test_la_plantilla_del_entorno_vale_dentro_de_cada_parte(tmp_path, ruta, texto, cuenta):
+    _escribir(tmp_path, **{"backend/app.py": "import os\nos.getenv('X')\nclave_jwt: str", ruta: texto})
 
     assert PortabilityAnalyzer().analyze(tmp_path).metrics["has_env_example"] is cuenta

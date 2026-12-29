@@ -13,7 +13,7 @@ from pathlib import Path
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
 
 from app.analyzers.repository.pruebas import comprueba_algo, prueba_dentro
-from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio
+from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio, es_parte_del_proyecto
 
 # Directorios que no son codigo del proyecto y distorsionarian el conteo.
 IGNORED_DIRECTORIES = {
@@ -88,10 +88,11 @@ class StructureAnalyzer:
 
             total_files += 1
             extensions[path.suffix.lower()] += 1
-            if path.name in DEPENDENCY_MANIFESTS:
-                con_manifiesto.add(relative.parent)
-            if _configura_un_linter(path, repo_dir):
-                con_linter.add(relative.parent)
+            if es_parte_del_proyecto(relative.parent):
+                if path.name in DEPENDENCY_MANIFESTS:
+                    con_manifiesto.add(relative.parent)
+                if _configura_un_linter(path, repo_dir):
+                    con_linter.add(relative.parent)
             language = EXTENSION_TO_LANGUAGE.get(path.suffix.lower())
             if language:
                 languages[language] += 1
@@ -163,7 +164,21 @@ class StructureAnalyzer:
                     recommendation="Agrega un .gitignore adecuado al lenguaje del proyecto.",
                 )
             )
-        if not has_linter_config and len(code_line_counts) >= 5:
+        if con_linter and not has_linter_config and len(code_line_counts) >= 5:
+            donde = ", ".join(f"`{c.as_posix()}/`" for c in sorted(con_linter))
+            findings.append(
+                FindingData(
+                    type="structure",
+                    severity="low",
+                    title="El linter o formateador no alcanza a la mitad del código",
+                    description=(
+                        f"Solo hay configuración en {donde}. El estilo del resto del código no está "
+                        "verificado de forma automática."
+                    ),
+                    recommendation="Configura también un linter para las demás partes del proyecto.",
+                )
+            )
+        elif not has_linter_config and len(code_line_counts) >= 5:
             findings.append(
                 FindingData(
                     type="structure",

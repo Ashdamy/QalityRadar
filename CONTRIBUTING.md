@@ -17,7 +17,8 @@ A `main` solo se llega por pull request y con la CI en verde.
 ```bash
 # Backend: necesita PostgreSQL y Redis, y una base cuyo nombre acabe en _test
 cd backend
-pip install -r requirements.in ruff==0.17.8
+pip install -r requirements.in
+pip install -r requirements-dev.txt
 ruff check .
 pytest
 

@@ -184,7 +184,7 @@ En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar
 - Cada subcaracterística lleva su origen: **SonarCloud**, **QalitiRadar** (medido aquí), **Estimado** (aproximación por señales indirectas) o **Sin medir**.
 - Solo en análisis de repositorio (no en los de URL ni combinados) y solo en los puntuados con la versión actual del método: repuntuar una parte de uno antiguo mezclaría dos fórmulas.
 
-(¹) En la raíz, o dentro de cada parte (`backend/`, `frontend/`…) si entre todas alcanzan al menos a la mitad de los archivos de código. Lo que hay en ejemplos o en paquetes instalados no cuenta.
+(¹) En la raíz, o dentro de cada parte (`backend/`, `apps/web/`…) si entre todas alcanzan al menos a la mitad de los archivos de código. No cuenta lo que hay más adentro, en ejemplos, en paquetes instalados o en carpetas de copias (`static/`, `third_party/`…): suele ser la configuración de una librería ajena.
 
 **Cobertura de lenguajes.** El análisis de la calidad del código (funciones, comentarios, anidamiento, tipos, duplicación) solo entiende **Python, JavaScript y TypeScript**; el de estructura (tamaño de archivos, carpetas, linter) ve todos. En un repositorio en Java, Go, Ruby o Rust, buena parte de la mantenibilidad sale entonces de una porción pequeña del código. No se amplía el soporte, pero se hace visible:
 
@@ -223,7 +223,7 @@ Lo que un escáner no llega a ejecutar no acredita nada: si Gitleaks falla o la 
 | **Instalabilidad** (50) | Definición de contenedor (Dockerfile) | 25 |
 | | Lockfile de dependencias, o sin dependencias | 25 |
 | **Adaptabilidad** (30) | Configuración leída del entorno | 12 |
-| | Hay un `.env.example`, en la raíz o dentro de una de las partes | 8 |
+| | Hay un `.env.example`, en la raíz, o en una de las partes si nombra variables que el código usa | 8 |
 | | Sin rutas absolutas de una máquina concreta | 6 |
 | | Infraestructura como código (solo suma a quien la tiene) | 4 |
 | | En una librería, el CI prueba varias versiones o sistemas | 12 |
