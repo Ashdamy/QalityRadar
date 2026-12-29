@@ -141,6 +141,7 @@ const DEJA_EN_EL_AIRE: Record<string, string[]> = {
   code_patterns: ["Integridad"],
   dependencies: ["Integridad"],
   third_party_code: ["Integridad"],
+  unreadable_code: ["Analizabilidad", "Modificabilidad", "Tolerancia a fallos"],
   portability: ["Instalabilidad", "Adaptabilidad"],
 };
 

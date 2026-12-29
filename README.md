@@ -5,7 +5,7 @@
 [![Pruebas](https://github.com/Ashdamy/QalityRadar/actions/workflows/pruebas.yml/badge.svg?branch=main)](https://github.com/Ashdamy/QalityRadar/actions/workflows/pruebas.yml)
 [![Auditoría de dependencias](https://github.com/Ashdamy/QalityRadar/actions/workflows/dependencias.yml/badge.svg?branch=main)](https://github.com/Ashdamy/QalityRadar/actions/workflows/dependencias.yml)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-3cc9d0)](LICENSE)
-![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab)
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-000000)
 ![ISO/IEC 25010:2023](https://img.shields.io/badge/ISO%2FIEC-25010%3A2023-5fd4da)
 
@@ -117,7 +117,7 @@ Comprobar si algo cambió cuesta **una llamada a la API de GitHub y no descarga 
 ### Requisitos
 
 - Docker y Docker Compose
-- Python 3.11 o superior
+- Python 3.12 o superior
 - Node.js 24 (npm 11): el `package-lock.json` está escrito con npm 11 y `npm ci` falla con npm 10
 
 ### 1. Servicios de datos
@@ -207,7 +207,7 @@ Navegador ──▶ Next.js ──▶ FastAPI ──▶ PostgreSQL
                                              (aislado, sin red)
 ```
 
-**Backend:** Python 3.11, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL 16, Celery, Redis
+**Backend:** Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL 16, Celery, Redis
 **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4
 **Análisis:** Gitleaks en sandbox, OSV.dev para las vulnerabilidades de las versiones instaladas
 **Informes:** ReportLab · **Resúmenes:** Hugging Face (con plantilla de respaldo)

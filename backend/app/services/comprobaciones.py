@@ -10,11 +10,13 @@ Al salir de lo ya guardado no hace falta migracion y vale tambien para los
 analisis antiguos.
 """
 
+import re
 from dataclasses import dataclass
 
 from app.analyzers.base import AnalyzerResult
 from app.analyzers.repository.code_patterns import es_de_semgrep
 from app.services.scoring_service import REPOSITORY_WEIGHTS
+from app.utils.texto import sin_tildes
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,10 @@ FALLOS = "code_patterns"
 DEPENDENCIAS = "dependencies"
 # No es una comprobacion que falle: es codigo que se deja aparte a proposito.
 TERCEROS = "third_party_code"
+SIN_LEER = "unreadable_code"
+# Con mas de esta parte del codigo sin leer no se puede dar nada por apto: lo
+# que falta podria ser justo lo que esta mal.
+MAXIMO_SIN_LEER = 0.1
 
 COMPROBACIONES: tuple[Comprobacion, ...] = (
     Comprobacion("structure", "maintainability", "code_file_count", "Estructura del proyecto"),
@@ -72,6 +78,13 @@ _SECRETOS_SIN_MIRAR = (
 _DEPENDENCIAS_SIN_MIRAR = (
     "No se pudo consultar la base de vulnerabilidades. "
     "Que no aparezca ninguna dependencia vulnerable no quiere decir que no la haya."
+)
+
+
+# Los titulos de lo que solo se ve leyendo el codigo con su gramatica.
+_LEE_LA_GRAMATICA = re.compile(
+    r"funciones demasiado largas|anidamiento muy profundo|muy pocos comentarios|funciones sin implementar"
+    r"|errores en silencio|excepcion sin tipo|codigo dinamico|SQL construido"
 )
 
 
@@ -149,7 +162,24 @@ def sin_comprobar(metricas_por_dimension: dict[str, dict]) -> list[dict]:
             "detail": f"No miramos el código de {cuantos} en la carpeta vendor, porque no es del proyecto. "
                       "Tampoco sabemos leer sus versiones para buscar vulnerabilidades.",
         })
+    ilegibles = _ilegibles(metricas_por_dimension)
+    if ilegibles:
+        n, nombres = ilegibles["count"], ", ".join(ilegibles["files"][:5])
+        if n > 5:
+            nombres += f" y {n - 5} más"
+        faltan.append({
+            "id": SIN_LEER, "label": "Código que no se pudo leer",
+            "essential": ilegibles["share"] > MAXIMO_SIN_LEER,
+            "detail": ("No pudimos leer un archivo de Python" if n == 1 else f"No pudimos leer {n} archivos de Python")
+                      + f" ({nombres}): tiene un error de sintaxis o es de otra versión de Python. "
+                      "Sus problemas no salen en el informe.",
+        })
     return sorted(faltan, key=lambda f: not f["essential"])
+
+
+def _ilegibles(metricas_por_dimension: dict[str, dict]) -> dict | None:
+    cobertura = (metricas_por_dimension.get("maintainability") or {}).get("language_coverage") or {}
+    return cobertura.get("unreadable")
 
 
 def sin_comprobar_de(analysis, dimensions) -> list[dict]:
@@ -183,8 +213,8 @@ _METODO = "metodo:"
 
 
 def solo_de_uno(uno: frozenset[str], otro: frozenset[str]) -> frozenset[str]:
-    """Lo que `uno` no comprobo, y su metodo solo si el de `otro` es distinto."""
-    return frozenset(p for p in uno if not (p.startswith(_METODO) and p in otro))
+    """Lo que `uno` no comprobo. Su metodo y sus archivos sin leer, solo si no son tambien los de `otro`."""
+    return frozenset(p for p in uno if not (p.startswith((_METODO, f"{SIN_LEER}:")) and p in otro))
 
 
 def pendientes_que_mueven_la_nota(analysis, dimensions) -> frozenset[str]:
@@ -202,9 +232,15 @@ def pendientes_que_mueven_la_nota(analysis, dimensions) -> frozenset[str]:
     # Con otra formula, la nota cambia sin que cambie el proyecto. Los
     # analisis de antes de apuntarlo son del metodo 1.
     metodo = f"{_METODO}{(getattr(analysis, 'raw_data', None) or {}).get('method', 1)}"
-    return frozenset({metodo}) | frozenset(
+    pendientes = {
         f["id"].removeprefix("codigo:") for f in faltan if f["essential"] or f["id"].removeprefix("codigo:") in mueven
-    )
+    } - {SIN_LEER}
+    # Archivo a archivo: si ayer tampoco se leia el mismo, nada ha cambiado.
+    prefijo = "codigo:" if analysis.analysis_type == "combined" else ""
+    metricas = {d.name.removeprefix(prefijo): getattr(d, "raw_metrics", None) or {} for d in dimensions
+                if d.name.startswith(prefijo)}
+    sin_leer = {f"{SIN_LEER}:{ruta}" for ruta in (_ilegibles(metricas) or {}).get("files", ())}
+    return frozenset({metodo} | pendientes | sin_leer)
 
 
 def lo_encontro(comprobacion: str, hallazgo) -> bool:
@@ -213,6 +249,12 @@ def lo_encontro(comprobacion: str, hallazgo) -> bool:
         # Con otras reglas de deteccion, que algo aparezca o desaparezca no
         # quiere decir que el proyecto haya cambiado.
         return True
+    if comprobacion.startswith(f"{SIN_LEER}:"):
+        # Hablan de todo el codigo y solo nombran un archivo: cualquiera pudo
+        # salir del que ya no se lee. Los secretos y el README no dependen de el.
+        if lo_encontro(FALLOS, hallazgo):
+            return hallazgo.file_path == comprobacion.partition(":")[2]
+        return _LEE_LA_GRAMATICA.search(sin_tildes(hallazgo.title)) is not None
     if comprobacion == DEPENDENCIAS:
         return hallazgo.type == "dependency"
     if comprobacion == FALLOS:
@@ -247,7 +289,8 @@ def confianza_del_repositorio(results: list[AnalyzerResult]) -> float:
         return 0.0
 
     cobertura = metricas.get("maintainability", {}).get("language_coverage") or {}
-    leido = cobertura.get("ratio", 1.0) * cobertura.get("read", 1.0)
+    ilegibles = _ilegibles(metricas) or {}
+    leido = cobertura.get("ratio", 1.0) * cobertura.get("read", 1.0) * (1 - ilegibles.get("share", 0.0))
 
     total = 0.0
     for dimension, peso in REPOSITORY_WEIGHTS.items():

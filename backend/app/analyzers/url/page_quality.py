@@ -14,6 +14,7 @@ from collections import Counter
 from urllib.parse import urlparse
 
 from app.analyzers.base import AnalyzerResult, FindingData
+from app.analyzers.url.html import bloques, contenido, html_manejable
 from app.utils.safe_http import FetchResult
 
 # --- Umbrales ---------------------------------------------------------------
@@ -23,15 +24,12 @@ MANY_BLOCKING_RESOURCES = 5
 MANY_THIRD_PARTY_ORIGINS = 5
 
 # --- Expresiones ------------------------------------------------------------
-_HEAD = re.compile(r"<head\b.*?</head>", re.I | re.S)
 _SCRIPT_TAG = re.compile(r"<script\b[^>]*>", re.I)
 _SCRIPT_SRC = re.compile(r"<script\b[^>]*\bsrc\s*=\s*[\"']([^\"']+)[\"'][^>]*>", re.I)
 _LINK_TAG = re.compile(r"<link\b[^>]*>", re.I)
 _IMG_TAG = re.compile(r"<img\b[^>]*>", re.I)
 _IFRAME_TAG = re.compile(r"<iframe\b[^>]*>", re.I)
 _INPUT_TAG = re.compile(r"<input\b[^>]*>", re.I)
-_TABLE_TAG = re.compile(r"<table\b.*?</table>", re.I | re.S)
-_A_TAG = re.compile(r"<a\b[^>]*>(.*?)</a>", re.I | re.S)
 _HEADING = re.compile(r"<h([1-6])\b", re.I)
 _ATTR = lambda nombre: re.compile(rf"\b{nombre}\s*=\s*[\"']?([^\"'\s>]*)", re.I)  # noqa: E731
 _ATTR_PRESENTE = lambda nombre: re.compile(rf"\b{nombre}\s*=", re.I)  # noqa: E731
@@ -42,10 +40,9 @@ _ID_ATTR = re.compile(r"\bid\s*=\s*[\"']([^\"']+)[\"']", re.I)
 _LABEL_FOR = re.compile(r"<label\b[^>]*\bfor\s*=\s*[\"']([^\"']+)[\"']", re.I)
 _INPUT_SIN_ETIQUETA = re.compile(r"type\s*=\s*[\"']?(hidden|submit|button|image|reset)", re.I)
 _ARIA_LABEL = re.compile(r"\b(aria-label|aria-labelledby|title)\s*=", re.I)
-_TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 _META = lambda n: re.compile(rf'<meta[^>]+name\s*=\s*[\"\']{n}[\"\'][^>]*>', re.I)  # noqa: E731
 _META_VIEWPORT_CONTENT = re.compile(
-    r'<meta[^>]+name\s*=\s*[\"\']viewport[\"\'][^>]*content\s*=\s*[\"\']([^\"\']*)', re.I
+    r'<meta[^>]+name\s*=\s*[\"\']viewport[\"\'][^>]{0,1000}content\s*=\s*[\"\']([^\"\']*)', re.I
 )
 _LINK_REL = lambda r: re.compile(rf'<link[^>]+rel\s*=\s*[\"\'][^\"\']*{r}[^\"\']*[\"\']', re.I)  # noqa: E731
 _HTML_LANG = re.compile(r"<html\b[^>]*\blang\s*=", re.I)
@@ -68,8 +65,8 @@ class PerformanceAnalyzer:
     name = "url_performance"
 
     def analyze(self, fetched: FetchResult) -> AnalyzerResult:
-        html = fetched.text
-        head = (_HEAD.search(html).group(0) if _HEAD.search(html) else "")
+        html = html_manejable(fetched.text)
+        head = next(bloques(html, "head"), "")
 
         # Recursos que bloquean el primer dibujado de la pagina.
         estilos_bloqueantes = [
@@ -236,7 +233,7 @@ class AccessibilityAnalyzer:
     name = "url_accessibility"
 
     def analyze(self, fetched: FetchResult) -> AnalyzerResult:
-        html = fetched.text
+        html = html_manejable(fetched.text)
         url = fetched.url
 
         imagenes = _IMG_TAG.findall(html)
@@ -280,11 +277,11 @@ class AccessibilityAnalyzer:
 
         enlaces_genericos = [
             texto
-            for _, texto in ((m, _ETIQUETAS.sub("", m).strip()) for m in _A_TAG.findall(html))
+            for _, texto in ((m, _ETIQUETAS.sub("", m).strip()) for m in map(contenido, bloques(html, "a")))
             if _TEXTO_GENERICO.match(texto)
         ]
 
-        tablas = _TABLE_TAG.findall(html)
+        tablas = list(bloques(html, "table"))
         tablas_sin_cabecera = [t for t in tablas if "<th" not in t.lower()]
 
         metrics = {
@@ -450,10 +447,10 @@ class UsabilityAnalyzer:
     name = "url_usability"
 
     def analyze(self, fetched: FetchResult) -> AnalyzerResult:
-        html = fetched.text
+        html = html_manejable(fetched.text)
         url = fetched.url
-        titulo = _TITLE.search(html)
-        texto_titulo = _ETIQUETAS.sub("", titulo.group(1)).strip() if titulo else ""
+        titulo = next(bloques(html, "title"), None)
+        texto_titulo = _ETIQUETAS.sub("", contenido(titulo)).strip() if titulo else ""
         descripcion = _META("description").search(html)
 
         metrics = {
@@ -540,7 +537,7 @@ class CompatibilityAnalyzer:
     name = "url_compatibility"
 
     def analyze(self, fetched: FetchResult) -> AnalyzerResult:
-        html = fetched.text
+        html = html_manejable(fetched.text)
         url = fetched.url
         imagenes = _IMG_TAG.findall(html)
         responsivas = [i for i in imagenes if _ATTR_PRESENTE("srcset").search(i)]

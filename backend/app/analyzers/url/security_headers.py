@@ -18,6 +18,7 @@ import re
 from urllib.parse import urlparse
 
 from app.analyzers.base import AnalyzerResult, FindingData
+from app.analyzers.url.html import html_manejable
 from app.utils.safe_http import FetchResult
 
 # Duracion minima recomendada de HSTS: seis meses.
@@ -40,7 +41,7 @@ class SecurityHeadersAnalyzer:
 
     def analyze(self, fetched: FetchResult) -> AnalyzerResult:
         headers = fetched.headers
-        html = fetched.text
+        html = html_manejable(fetched.text)
         es_https = urlparse(fetched.url).scheme == "https"
         empezo_en_http = any(u.startswith("http://") for u in fetched.redirect_chain)
 

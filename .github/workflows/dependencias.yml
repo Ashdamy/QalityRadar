@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
       - run: pip install pip-audit
       # requirements.txt trae las transitivas fijadas, asi que esto audita
       # exactamente lo que instala el despliegue y no una resolucion parecida.

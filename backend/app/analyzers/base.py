@@ -7,6 +7,7 @@ del repositorio: solo leen archivos.
 
 import ast
 import re
+import tomllib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -81,6 +82,16 @@ def leer_texto(path: Path, tope: int = MAX_BYTES_POR_ARCHIVO) -> str:
 
 
 _PREFIJO_F = re.compile(r"\b(?:[fF]([rR]?)|([rR])[fF])(?=[\"'])")
+_PREFIJO_T = re.compile(r"\b(?:[tT]([rR]?)|([rR])[tT])(?=[\"'])")
+_EXCEPT_SIN_PARENTESIS = re.compile(r"^([ \t]*+except\*?[ \t]++)([\w.]++(?:[ \t]*+,[ \t]*+[\w.]++)++)(?=[ \t]*+:)", re.MULTILINE)
+# `type A[T = int]`: el tipo por defecto es de 3.13.
+_CORCHETES = r"\[[^\[\]]{0,500}+\]"
+for _ in range(3):  # `dict[str, list[set[int]]]`
+    _CORCHETES = rf"\[(?:[^\[\]]|{_CORCHETES}){{0,500}}+\]"
+_TIPOS_GENERICOS = re.compile(
+    rf"^([ \t]*+(?:(?:async[ \t]++)?def|class|type)[ \t]++\w++)({_CORCHETES})", re.MULTILINE
+)
+_TIPO_POR_DEFECTO = re.compile(rf"=[^,\[\]]*+(?:{_CORCHETES})?+")
 _NOMBRE_SIN_FIN = re.compile(r"(?:\.[\s\\]*+\w++(?:[\s\\]*+(?=\.))?+){200,}+")
 # Un archivo de 1 MB con mil `f"{a}"` no llega; el triple tarda ya segundos.
 _COSTE_MAXIMO = 1_000_000_000
@@ -93,13 +104,43 @@ def arbol_de_python(texto: str) -> ast.Module | None:
     nombre `a.a.a...` sin fin. Se simplifican en vez de saltarse el archivo, o
     bastaria una de ellas para esconder todos sus defectos.
     """
+    prefijo = "f"
     if texto.count("{") * len(texto) > _COSTE_MAXIMO:
-        texto = _PREFIJO_F.sub(r"\1\2", texto)
+        prefijo, texto = "", _PREFIJO_F.sub(r"\1\2", texto)
     texto = _NOMBRE_SIN_FIN.sub(".a", texto)
+    arbol = _interpretar(texto)
+    if arbol is None:
+        # El servidor va por detras de los proyectos: esto ya vale en Python 3.13 y 3.14.
+        como_antes = _EXCEPT_SIN_PARENTESIS.sub(r"\1(\2)", _PREFIJO_T.sub(prefijo + r"\1\2", texto))
+        como_antes = _TIPOS_GENERICOS.sub(lambda m: m[1] + _TIPO_POR_DEFECTO.sub("", m[2]), como_antes)
+        arbol = _interpretar(como_antes) if como_antes != texto else None
+    return arbol
+
+
+def _interpretar(texto: str) -> ast.Module | None:
     try:
         return ast.parse(texto)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return None
+
+
+def tabla_de_toml(texto: str) -> dict | None:
+    """Lo que dice un archivo TOML, o nada si no se puede leer."""
+    lineas = texto.split("\n")
+    try:
+        return tomllib.loads("\n".join("" if _clave_sin_fin(linea) else linea for linea in lineas))
+    except (tomllib.TOMLDecodeError, RecursionError):
+        return None
+
+
+def _clave_sin_fin(linea: str) -> bool:
+    """`a.a.a.a...`: el interprete tarda minutos. Se quita esa linea, no el archivo entero."""
+    return linea.count(".") > 1000 and re.sub(r"\"[^\"]*\"|'[^']*'", "", linea).partition("#")[0].count(".") > 1000
+
+
+def tabla(valor) -> dict:
+    """El archivo lo escribe un desconocido: donde va una tabla puede haber otra cosa."""
+    return valor if isinstance(valor, dict) else {}
 
 
 def es_archivo_del_repositorio(path: Path, repo_dir: Path) -> bool:
