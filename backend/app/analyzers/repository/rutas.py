@@ -6,6 +6,7 @@ libraba de las dos y limitaba la nota a 40.
 """
 
 import re
+from pathlib import PurePath
 
 # Rutas donde una credencial es casi siempre material de prueba, no un secreto
 # real: proyectos serios incluyen certificados y claves ficticias para probar
@@ -76,3 +77,23 @@ def es_material_ficticio(ruta: str | None, salvo: frozenset[str] = frozenset()) 
         or nombre.startswith(NOMBRES_DE_DOCUMENTACION)
         or nombre.endswith(EXTENSIONES_DE_DOCUMENTACION)
     )
+
+
+# Donde se deja lo que se copia de otros. `lib` y `libs` no estan: ahi hay
+# proyectos que guardan su propio codigo.
+_CARPETAS_DE_COPIAS = {
+    "vendor", "vendors", "third_party", "third-party", "thirdparty", "external", "externals", "static", "assets",
+    "public", "bower_components", "node_modules", "site-packages",
+}
+
+
+def es_parte_del_proyecto(carpeta: PurePath) -> bool:
+    """La raiz, o una de las partes en que se divide: `backend/`, `apps/web/`.
+
+    Lo que esta mas adentro, o en una carpeta de copias, suele ser una libreria
+    ajena con su propia configuracion, que no dice nada de este proyecto.
+    """
+    partes = [p.lower() for p in carpeta.parts]
+    if len(partes) > 2 or _CARPETAS_DE_COPIAS.intersection(partes):
+        return False
+    return not es_material_ficticio((carpeta / "x").as_posix())

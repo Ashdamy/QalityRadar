@@ -70,11 +70,11 @@ class SecretsScanAnalyzer:
                 findings=[],
             )
 
-        leaks = [l for l in leaks if not _es_un_nombre(l)]
+        leaks = [leak for leak in leaks if not _es_un_nombre(leak)]
         # Lo de prueba se informa con gravedad baja en vez de ignorarse: si de
         # verdad hubiera una credencial real ahi, sigue viendose.
-        reales = [l for l in leaks if not es_material_ficticio(_strip_container_prefix(l.get("File")))]
-        de_prueba = [l for l in leaks if es_material_ficticio(_strip_container_prefix(l.get("File")))]
+        reales = [leak for leak in leaks if not es_material_ficticio(_strip_container_prefix(leak.get("File")))]
+        de_prueba = [leak for leak in leaks if es_material_ficticio(_strip_container_prefix(leak.get("File")))]
 
         metrics = {
             "secret_scan_status": "ok" if completo else "partial",
@@ -117,7 +117,7 @@ class SecretsScanAnalyzer:
             findings.append(
                 FindingData(
                     type="security",
-                    severity=min((_gravedad(l) for l in reales[MAX_REPORTED_SECRETS:]), key=("critical", "high").index),
+                    severity=min((_gravedad(leak) for leak in reales[MAX_REPORTED_SECRETS:]), key=("critical", "high").index),
                     title=f"Hay {len(reales) - MAX_REPORTED_SECRETS} secretos expuestos más",
                     description=(
                         f"Se detectaron {len(reales)} credenciales en total. Se listan las primeras "
@@ -128,7 +128,7 @@ class SecretsScanAnalyzer:
             )
 
         if de_prueba:
-            ubicaciones = sorted({_strip_container_prefix(l.get("File")) or "?" for l in de_prueba})
+            ubicaciones = sorted({_strip_container_prefix(leak.get("File")) or "?" for leak in de_prueba})
             findings.append(
                 FindingData(
                     type="security",

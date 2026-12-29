@@ -11,7 +11,7 @@ consulta la API de GitHub, porque los commits recientes, las incidencias y
 las publicaciones no estan en un clon superficial.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import httpx
 

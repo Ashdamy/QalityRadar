@@ -187,13 +187,17 @@ def _query_osv(packages: list[Paquete]) -> tuple[list[dict], str]:
         respuesta = httpx.post(OSV_BATCH_URL, json={"queries": consultas}, timeout=OSV_TIMEOUT_SECONDS)
         respuesta.raise_for_status()
         resultados = respuesta.json().get("results", [])
+        # Van en el mismo orden que las consultas. Si falta alguno no se sabe de
+        # quien es cada uno, y los ultimos pasarian por limpios sin mirarlos.
+        if len(resultados) != len(packages):
+            raise ValueError("OSV no respondio a todos los paquetes")
     except (httpx.HTTPError, ValueError, AttributeError):
         # Si la consulta falla se informa, en vez de fingir que no hay
         # vulnerabilidades: la ausencia de datos no es una buena noticia.
         return [], "no se pudo consultar la base de vulnerabilidades"
 
     vulnerables = []
-    for paquete, resultado in zip(packages, resultados):
+    for paquete, resultado in zip(packages, resultados, strict=True):
         ids = [v["id"] for v in (resultado or {}).get("vulns") or [] if v.get("id")]
         if ids:
             vulnerables.append({"package": paquete, "count": len(ids), "ids": ids})
@@ -211,7 +215,7 @@ def _anadir_fichas(vulnerables: list[dict]) -> None:
     fichas: dict[str, dict] = {}
     if ids:
         with httpx.Client(timeout=OSV_TIMEOUT_SECONDS) as cliente, ThreadPoolExecutor(max_workers=8) as hilos:
-            fichas = dict(zip(ids, hilos.map(lambda i: _leer_ficha(cliente, i), ids)))
+            fichas = dict(zip(ids, hilos.map(lambda i: _leer_ficha(cliente, i), ids), strict=True))
 
     for vuln in vulnerables:
         suyas = [fichas.get(i) or {} for i in vuln["ids"]]

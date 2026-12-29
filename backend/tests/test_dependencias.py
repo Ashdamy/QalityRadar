@@ -353,3 +353,15 @@ def test_un_archivo_hecho_a_proposito_no_bloquea_el_worker(tmp_path, monkeypatch
     inicio = time.perf_counter()
     _analizar(_crear(tmp_path, archivos), monkeypatch, {})
     assert time.perf_counter() - inicio < 10
+
+
+def test_una_respuesta_incompleta_no_da_por_limpio_lo_que_falta(tmp_path, monkeypatch):
+    (tmp_path / "requirements.txt").write_text("flask==1.0\njinja2==2.0\n", encoding="utf-8")
+    monkeypatch.setattr(
+        dependencies.httpx, "post",
+        lambda url, **_: httpx.Response(200, json={"results": [{}]}, request=httpx.Request("POST", url)),
+    )
+
+    metricas = DependenciesAnalyzer().analyze(tmp_path).metrics
+
+    assert metricas["vulnerability_scan_status"] != "ok"

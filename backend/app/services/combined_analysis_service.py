@@ -6,6 +6,7 @@ puede consultar por separado), y despues se consolidan sus resultados en el
 analisis combinado.
 """
 
+import logging
 import uuid
 
 from sqlalchemy import select
@@ -34,6 +35,8 @@ from app.services.summary_service import build_combined_summary, frase_sin_compr
 from app.services.comprobaciones import CONFIANZA_SIN_ESENCIAL, sin_comprobar_de
 from app.services.url_analysis_service import run_url_analysis
 from app.services.veredicto import SIN_CODIGO
+
+logger = logging.getLogger(__name__)
 
 
 def run_combined_analysis(analysis_id: str) -> None:
@@ -263,6 +266,7 @@ def _comprobar_correspondencia(repository_full_name: str, url: str, repo_raw_dat
     try:
         fetched = fetch_public_page(url)
     except Exception:  # noqa: BLE001
+        logger.warning("no se pudo descargar la pagina para comprobar la correspondencia", exc_info=True)
         return None
 
     return check_correspondence(
@@ -281,7 +285,7 @@ def _liberar_hueco(db, analysis_id: str) -> None:
             release(fila.user_id, analysis_id)
     except Exception:  # noqa: BLE001
         # Nunca debe tapar el resultado real del analisis.
-        pass
+        logger.warning("no se pudo liberar el hueco del analisis %s", analysis_id, exc_info=True)
 
 
 def _avisar_de_cambios(db, analysis) -> None:
@@ -293,4 +297,5 @@ def _avisar_de_cambios(db, analysis) -> None:
     try:
         persist_notifications(db, analysis)
     except Exception:  # noqa: BLE001
+        logger.exception("no se pudieron guardar los avisos de un analisis")
         db.rollback()

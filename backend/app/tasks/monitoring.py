@@ -1,5 +1,6 @@
 """Ciclo de vigilancia: comprobar mucho, analizar poco."""
 
+import logging
 import uuid
 
 from app.core.database import SessionLocal
@@ -7,6 +8,8 @@ from app.models.analysis import Analysis
 from app.services import monitor_service
 from app.tasks.analyze_repository import queue_repository_analysis, queue_url_analysis
 from app.worker import celery_app
+
+logger = logging.getLogger(__name__)
 
 
 @celery_app.task(name="qalitiradar.check_monitors")
@@ -27,6 +30,7 @@ def check_monitors_task() -> dict:
             except Exception:  # noqa: BLE001
                 # Un objetivo que falla no puede impedir que se revisen los
                 # demas.
+                logger.exception("no se pudo comprobar un seguimiento")
                 db.rollback()
                 continue
 
@@ -56,6 +60,7 @@ def _encolar(db, monitor) -> bool:
     except Exception:  # noqa: BLE001
         # Sin hueco ahora mismo. No es un error: se reintentara en la
         # siguiente vuelta.
+        logger.info("seguimiento %s sin hueco; se reintenta en la siguiente vuelta", monitor.id, exc_info=True)
         return False
 
     analysis = Analysis(

@@ -1,3 +1,4 @@
+import logging
 import uuid
 
 from cryptography.fernet import InvalidToken
@@ -20,6 +21,8 @@ from app.services.repo_service import validate_branch
 from app.services.rate_limit_service import RateLimitExceeded, check_and_reserve
 from app.tasks import queue_repository_analysis
 from app.utils.crypto import decrypt_token
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/repositories", tags=["repositories"])
 
@@ -185,6 +188,8 @@ def _analisis_reutilizable(
         token = decrypt_token(user.github_access_token_encrypted)
         sha = fetch_latest_commit_sha(repository.full_name, token)
     except Exception:  # noqa: BLE001
+        # Se analiza de nuevo en vez de reutilizar: es mas lento, no peor.
+        logger.warning("no se pudo mirar el ultimo commit de %s", repository.full_name, exc_info=True)
         return None
     if sha is None:
         return None

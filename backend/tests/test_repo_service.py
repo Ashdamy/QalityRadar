@@ -1,7 +1,10 @@
+import shutil as _shutil
 import subprocess
+from pathlib import Path
+
 import pytest
 
-from app.services.repo_service import validate_branch, validate_clone_url
+from app.services.repo_service import clone_repository, read_head_commit, validate_branch, validate_clone_url
 
 
 @pytest.mark.parametrize("branch", ["main", "develop", "feature/algo-nuevo", "release-1.2.3"])
@@ -42,11 +45,6 @@ def test_rejects_dangerous_clone_urls(url):
 
 
 # --- Step 5: integration tests against a real public repo -----------------
-
-import shutil as _shutil
-from pathlib import Path
-
-from app.services.repo_service import clone_repository, read_head_commit
 
 git_available = pytest.mark.skipif(_shutil.which("git") is None, reason="git no disponible")
 

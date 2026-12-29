@@ -12,7 +12,6 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import delete
 
-from app.analyzers.base import AnalyzerResult
 from app.analyzers.repository import code_patterns, secrets_scan
 from app.analyzers.repository.code_quality import CodeQualityAnalyzer
 from app.analyzers.repository.secrets_scan import SecretsScanAnalyzer

@@ -13,7 +13,7 @@ from pathlib import Path
 from app.analyzers.base import AnalyzerResult, FindingData, archivos_del_repositorio, es_archivo_del_repositorio, leer_texto
 
 from app.analyzers.repository.pruebas import comprueba_algo, prueba_dentro
-from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio
+from app.analyzers.repository.rutas import es_archivo_de_prueba, es_material_ficticio, es_parte_del_proyecto
 
 # Directorios que no son codigo del proyecto y distorsionarian el conteo.
 IGNORED_DIRECTORIES = {
@@ -72,6 +72,9 @@ class StructureAnalyzer:
         test_files = 0
         largest_file: tuple[str, int] = ("", 0)
         max_depth = 0
+        carpetas_de_codigo: list[Path] = []
+        con_linter: set[Path] = set()
+        con_manifiesto: set[Path] = set()
 
         for path in archivos_del_repositorio(repo_dir):
             relative = path.relative_to(repo_dir)
@@ -85,6 +88,11 @@ class StructureAnalyzer:
 
             total_files += 1
             extensions[path.suffix.lower()] += 1
+            if es_parte_del_proyecto(relative.parent):
+                if path.name in DEPENDENCY_MANIFESTS:
+                    con_manifiesto.add(relative.parent)
+                if _configura_un_linter(path, repo_dir):
+                    con_linter.add(relative.parent)
             language = EXTENSION_TO_LANGUAGE.get(path.suffix.lower())
             if language:
                 languages[language] += 1
@@ -97,15 +105,14 @@ class StructureAnalyzer:
                     test_files += 1
                 lines = _count_lines(path)
                 code_line_counts.append(lines)
+                carpetas_de_codigo.append(relative.parent)
                 if lines > largest_file[1]:
                     largest_file = (str(relative).replace("\\", "/"), lines)
 
         average_lines = round(sum(code_line_counts) / len(code_line_counts), 1) if code_line_counts else 0.0
         has_gitignore = (repo_dir / ".gitignore").is_file()
-        has_manifest = any((repo_dir / name).is_file() for name in DEPENDENCY_MANIFESTS)
-        has_linter_config = any(
-            (repo_dir / name).is_file() for name in LINTER_CONFIG_NAMES
-        ) or _pyproject_declares_tooling(repo_dir) or _package_json_declares_linter(repo_dir)
+        has_manifest = _cubre_el_codigo(con_manifiesto, carpetas_de_codigo)
+        has_linter_config = _cubre_el_codigo(con_linter, carpetas_de_codigo)
 
         metrics = {
             "total_files": total_files,
@@ -157,7 +164,21 @@ class StructureAnalyzer:
                     recommendation="Agrega un .gitignore adecuado al lenguaje del proyecto.",
                 )
             )
-        if not has_linter_config and len(code_line_counts) >= 5:
+        if con_linter and not has_linter_config and len(code_line_counts) >= 5:
+            donde = ", ".join(f"`{c.as_posix()}/`" for c in sorted(con_linter))
+            findings.append(
+                FindingData(
+                    type="structure",
+                    severity="low",
+                    title="El linter o formateador no alcanza a la mitad del código",
+                    description=(
+                        f"Solo hay configuración en {donde}. El estilo del resto del código no está "
+                        "verificado de forma automática."
+                    ),
+                    recommendation="Configura también un linter para las demás partes del proyecto.",
+                )
+            )
+        elif not has_linter_config and len(code_line_counts) >= 5:
             findings.append(
                 FindingData(
                     type="structure",
@@ -222,8 +243,29 @@ def _count_lines(path: Path) -> int:
     return len(leer_texto(path).splitlines())
 
 
-def _package_json_declares_linter(repo_dir: Path) -> bool:
-    ruta = repo_dir / "package.json"
+def _cubre_el_codigo(carpetas: set[Path], codigo: list[Path]) -> bool:
+    """Si lo que hay en esas carpetas alcanza a la mitad del codigo o mas.
+
+    Un proyecto con `backend/` y `frontend/` lo configura todo dentro de cada
+    parte y no en la raiz. Pero que solo lo tenga una parte pequena no acredita
+    al resto: un archivo cuenta si la configuracion esta en su carpeta o en una
+    de las que lo contienen.
+    """
+    if Path(".") in carpetas:
+        return True
+    cubiertos = sum(1 for c in codigo if c in carpetas or not carpetas.isdisjoint(c.parents))
+    return cubiertos > 0 and cubiertos * 2 >= len(codigo)
+
+
+def _configura_un_linter(path: Path, repo_dir: Path) -> bool:
+    if path.name in LINTER_CONFIG_NAMES:
+        return True
+    if path.name == "pyproject.toml":
+        return _pyproject_declares_tooling(path, repo_dir)
+    return path.name == "package.json" and _package_json_declares_linter(path, repo_dir)
+
+
+def _package_json_declares_linter(ruta: Path, repo_dir: Path) -> bool:
     if not es_archivo_del_repositorio(ruta, repo_dir):
         return False
     try:
@@ -238,9 +280,8 @@ def _package_json_declares_linter(repo_dir: Path) -> bool:
     )
 
 
-def _pyproject_declares_tooling(repo_dir: Path) -> bool:
+def _pyproject_declares_tooling(pyproject: Path, repo_dir: Path) -> bool:
     """pyproject.toml suele contener la config de ruff/black en vez de un archivo aparte."""
-    pyproject = repo_dir / "pyproject.toml"
     if not es_archivo_del_repositorio(pyproject, repo_dir):
         return False
     content = leer_texto(pyproject).lower()

@@ -155,9 +155,9 @@ La **disponibilidad** solo se puede medir sobre un sistema en ejecución.
 | **Analizabilidad** (30) | Proporción de comentarios | hasta 11 |
 | | Proporción de funciones documentadas | hasta 9 |
 | | Proporción de código con anidamiento profundo | hasta 10 |
-| **Modificabilidad** (32) | Configuración de linter o formateador | 10 |
+| **Modificabilidad** (32) | Configuración de linter o formateador (¹) | 10 |
 | | `.gitignore` | 5 |
-| | Manifiesto de dependencias | 5 |
+| | Manifiesto de dependencias (¹) | 5 |
 | | Proporción de anotaciones de tipo | hasta 8 |
 | | Sin archivos duplicados | 4 |
 | **Reusabilidad** | — | *sin medir* |
@@ -183,6 +183,8 @@ En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar
 - La nota global se recalcula con los mismos pesos y el mismo techo por hallazgos graves. Las métricas propias se conservan: volver a importar sustituye lo importado, no lo medido.
 - Cada subcaracterística lleva su origen: **SonarCloud**, **QalitiRadar** (medido aquí), **Estimado** (aproximación por señales indirectas) o **Sin medir**.
 - Solo en análisis de repositorio (no en los de URL ni combinados) y solo en los puntuados con la versión actual del método: repuntuar una parte de uno antiguo mezclaría dos fórmulas.
+
+(¹) En la raíz, o dentro de cada parte (`backend/`, `apps/web/`…) si entre todas alcanzan al menos a la mitad de los archivos de código. No cuenta lo que hay más adentro, en ejemplos, en paquetes instalados o en carpetas de copias (`static/`, `third_party/`…): suele ser la configuración de una librería ajena. Límite conocido: una librería copiada en otra carpeta de primer o segundo nivel (`lib/editor/`, `js/editor/`) sí cuenta si ella sola llega a la mitad del código.
 
 **Cobertura de lenguajes.** El análisis de la calidad del código (funciones, comentarios, anidamiento, tipos, duplicación) solo entiende **Python, JavaScript y TypeScript**; el de estructura (tamaño de archivos, carpetas, linter) ve todos. En un repositorio en Java, Go, Ruby o Rust, buena parte de la mantenibilidad sale entonces de una porción pequeña del código. No se amplía el soporte, pero se hace visible:
 
@@ -221,7 +223,7 @@ Lo que un escáner no llega a ejecutar no acredita nada: si Gitleaks falla o la 
 | **Instalabilidad** (50) | Definición de contenedor (Dockerfile) | 25 |
 | | Lockfile de dependencias, o sin dependencias | 25 |
 | **Adaptabilidad** (30) | Configuración leída del entorno | 12 |
-| | Hay un `.env.example` | 8 |
+| | Hay un `.env.example`, en la raíz, o en una de las partes si nombra variables que el código usa | 8 |
 | | Sin rutas absolutas de una máquina concreta | 6 |
 | | Infraestructura como código (solo suma a quien la tiene) | 4 |
 | | En una librería, el CI prueba varias versiones o sistemas | 12 |
@@ -291,7 +293,7 @@ Esto corrige el modelo original, que restaba penalizaciones desde 100 y por tant
 
 Cada análisis guarda con qué versión de las rúbricas se puntuó (`METODO` en `scoring_service.py`). Dos notas de versiones distintas no se comparan.
 
-Las rúbricas se contrastan con 36 proyectos públicos (`backend/tests/calibracion`). La banda esperada de cada uno la puso otro modelo sin conocer la fórmula. Con el método 3, la nota cae dentro de la banda en 16 de 36 (igual que con el 2; con el 1 eran 8) y la correlación de orden es 0,88. El método 4 no cambia la fórmula, solo lee más archivos y encuentra más dependencias: de los 36, solo varía lo medido en uno (la plantilla de FastAPI). Los ajustes se hicieron mirando esos mismos proyectos, así que no es una validación independiente.
+Las rúbricas se contrastan con 36 proyectos públicos (`backend/tests/calibracion`). La banda esperada de cada uno la puso otro modelo sin conocer la fórmula. Con el método 3, la nota cae dentro de la banda en 16 de 36 (igual que con el 2; con el 1 eran 8) y la correlación de orden es 0,88. El método 4 no cambia la fórmula, solo lee más archivos y encuentra más dependencias: de los 36, solo varía lo medido en uno (la plantilla de FastAPI). El método 5 tampoco la cambia: reconoce la configuración que está dentro de `backend/` o `frontend/`, y de los 36 varía lo medido en dos (`healthchecks` y `Vulnerable-Flask-App`). Los ajustes se hicieron mirando esos mismos proyectos, así que no es una validación independiente.
 
 Donde más se desvía: proyectos pequeños o abandonados salen mejor de lo esperado, porque el abandono solo pone techo, y dos aplicaciones inseguras (`dvpwa` y `govwa`) se escapan porque su fallo cruza de un archivo a otro.
 

@@ -15,12 +15,15 @@ cuentan los que caen dentro de la ventana.
 """
 
 import hashlib
+import logging
 import time
 import uuid
 
 import redis
 
 from app.core.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 MAX_PER_HOUR = 5
 MAX_PER_DAY = 20
@@ -262,7 +265,8 @@ def release(user_id: uuid.UUID, reservation: str) -> None:
         cliente.zrem(_MONITOR_RUNNING_KEY.format(user_id=user_id), reservation)
         cliente.zrem(_GLOBAL_RUNNING_KEY, reservation)
     except Exception:  # noqa: BLE001
-        pass
+        # La reserva caduca sola: no merece tumbar a quien llama.
+        logger.warning("no se pudo devolver una reserva de analisis", exc_info=True)
 
 
 def has_reservation(reservation: str) -> bool:

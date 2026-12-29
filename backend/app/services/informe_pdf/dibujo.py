@@ -31,7 +31,7 @@ def letras_que_hay() -> frozenset[int]:
 def oklch(luz: float, croma: float, tono: float, alfa: float = 1.0) -> Color:
     """Los colores de la web estan en oklch; el PDF los quiere en RGB."""
     a, b = croma * math.cos(math.radians(tono)), croma * math.sin(math.radians(tono))
-    l = (luz + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    l = (luz + 0.3963377774 * a + 0.2158037573 * b) ** 3  # noqa: E741 - el nombre de la formula
     m = (luz - 0.1055613458 * a - 0.0638541728 * b) ** 3
     s = (luz - 0.0894841775 * a - 1.291485548 * b) ** 3
     lineal = (

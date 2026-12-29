@@ -186,7 +186,6 @@ def test_the_listing_reports_when_each_repository_was_last_analyzed(
     """
     from datetime import datetime, timezone
 
-    from app.models.repository import Repository
 
     user = db_session_with_github_user
     monkeypatch.setattr(

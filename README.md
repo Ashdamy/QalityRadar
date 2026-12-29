@@ -252,7 +252,7 @@ cd backend && pytest              # más de mil pruebas
 cd frontend && npx playwright test # recorridos end-to-end
 ```
 
-GitHub las ejecuta solas en cada pull request ([`pruebas.yml`](.github/workflows/pruebas.yml)), junto con el lint, los tipos y la compilación del frontend. Corren en Linux y con Docker, así que allí también se ejecutan las que en Windows se saltan: las de enlaces simbólicos y las del aislamiento.
+GitHub las ejecuta solas en cada pull request ([`pruebas.yml`](.github/workflows/pruebas.yml)), junto con el lint de las dos partes y los tipos y la compilación del frontend. Corren en Linux y con Docker, así que allí también se ejecutan las que en Windows se saltan: las de enlaces simbólicos y las del aislamiento.
 
 Las end-to-end usan un navegador real contra la aplicación en marcha. Requieren los servicios levantados, una base de datos cuyo nombre acabe en `_test` y que el backend envíe el correo a Mailpit (`SMTP_HOST=localhost`, `SMTP_PORT=1025`, `SMTP_STARTTLS=false`): leen de ahí el enlace de verificación.
 
@@ -299,7 +299,7 @@ Las contribuciones son bienvenidas, y no hace falta escribir código para ayudar
 
 - **Prueba un análisis y cuéntalo.** Si una nota te parece injusta, abre un [issue](https://github.com/Ashdamy/QalityRadar/issues) con el repositorio que analizaste: así se calibra la escala.
 - **Propón una señal nueva** para una característica que hoy no se mide. [`docs/ISO_25010_MAPPING.md`](docs/ISO_25010_MAPPING.md) indica cuáles faltan.
-- **Código:** crea una rama desde `main`, añade pruebas para lo que cambies y comprueba que `pytest` pasa antes de abrir el pull request.
+- **Código:** [`CONTRIBUTING.md`](CONTRIBUTING.md) explica el camino de un cambio y qué comprobar antes de abrir el pull request.
 
 Si el proyecto te resulta útil, una ⭐ ayuda a que otros lo encuentren.
 

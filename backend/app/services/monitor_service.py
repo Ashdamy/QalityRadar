@@ -15,6 +15,7 @@ sin tener que descargarlo entero. Si el servidor no manda ninguno de los dos,
 se cae a un analisis por intervalo, porque no hay forma de saberlo.
 """
 
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -31,6 +32,8 @@ from app.services.github_service import GITHUB_API_BASE
 from app.services.rate_limit_service import check_and_reserve_monitor
 from app.utils.crypto import decrypt_token
 from app.utils.url_validation import UnsafeUrlError, validate_public_url
+
+logger = logging.getLogger(__name__)
 
 # Tope por cuenta. Cada monitor activo multiplica la carga de la maquina, asi
 # que se empieza bajo y se sube cuando se vea el consumo real.
@@ -195,6 +198,7 @@ def _comprobar_repositorio(db: Session, monitor: Monitor) -> str | None:
         try:
             token = decrypt_token(usuario.github_access_token_encrypted)
         except Exception:  # noqa: BLE001
+            logger.warning("no se pudo descifrar un token de GitHub; se sigue sin el")
             token = None
 
     sha = fetch_latest_commit_sha(repositorio.full_name, token)
@@ -204,6 +208,9 @@ def _comprobar_repositorio(db: Session, monitor: Monitor) -> str | None:
             # Repositorio borrado, privado o token revocado: reintentarlo para
             # siempre solo gasta llamadas.
             monitor.is_active = False
+            logger.warning(
+                "seguimiento %s apagado tras %s fallos seguidos", monitor.id, monitor.consecutive_failures
+            )
         return None
 
     monitor.consecutive_failures = 0

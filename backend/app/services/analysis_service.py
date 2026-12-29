@@ -244,6 +244,7 @@ def run_repository_analysis(analysis_id: str) -> None:
             try:
                 compare_analyses(db, previous, analysis)
             except Exception:  # noqa: BLE001
+                logger.exception("no se pudo comparar el analisis %s con el anterior", analysis_id)
                 db.rollback()
 
         _avisar_de_cambios(db, analysis)
@@ -287,6 +288,7 @@ def _token_de(db: Session, repository: Repository) -> str | None:
     try:
         return decrypt_token(user.github_access_token_encrypted)
     except Exception:  # noqa: BLE001 - clave de cifrado cambiada: se sigue sin el
+        logger.warning("no se pudo descifrar un token de GitHub; se sigue sin el")
         return None
 
 
@@ -344,7 +346,7 @@ def _liberar_hueco(db, analysis_id: str) -> None:
             release(fila.user_id, analysis_id)
     except Exception:  # noqa: BLE001
         # Nunca debe tapar el resultado real del analisis.
-        pass
+        logger.warning("no se pudo liberar el hueco del analisis %s", analysis_id, exc_info=True)
 
 
 def _avisar_de_cambios(db, analysis) -> None:
@@ -356,4 +358,5 @@ def _avisar_de_cambios(db, analysis) -> None:
     try:
         persist_notifications(db, analysis)
     except Exception:  # noqa: BLE001
+        logger.exception("no se pudieron guardar los avisos de un analisis")
         db.rollback()
