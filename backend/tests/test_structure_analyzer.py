@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from app.analyzers.repository.portability import PortabilityAnalyzer
@@ -140,11 +142,34 @@ def test_en_la_raiz_alcanza_a_todo(tmp_path):
         ("docker/.env.example", "# comentario\nexport CLAVE_JWT=x", True),
         ("viejo/copia/.env.example", "", False),
         ("backend/.env.example", "OTRA_COSA=1", False),
+        # Palabras que salen en cualquier programa no son sus variables.
+        ("backend/.env.example", "NAME=\nIMPORT=", False),
+        ("build/.env.example", "CLAVE_JWT=", False),
         ("examples/demo/.env.example", "CLAVE_JWT=", False),
         ("node_modules/x/.env.example", "CLAVE_JWT=", False),
     ],
 )
 def test_la_plantilla_del_entorno_vale_dentro_de_cada_parte(tmp_path, ruta, texto, cuenta):
-    _escribir(tmp_path, **{"backend/app.py": "import os\nos.getenv('X')\nclave_jwt: str", ruta: texto})
+    codigo = "import os\nname = os.getenv('CLAVE_JWT')"
+    _escribir(tmp_path, **{"backend/app.py": codigo, ruta: texto})
 
     assert PortabilityAnalyzer().analyze(tmp_path).metrics["has_env_example"] is cuenta
+
+
+def test_la_plantilla_vale_si_la_configuracion_es_de_pydantic(tmp_path):
+    _escribir(
+        tmp_path,
+        **{"backend/config.py": "class Settings(BaseSettings):\n    clave_jwt: str", "backend/.env.example": "CLAVE_JWT="},
+    )
+
+    assert PortabilityAnalyzer().analyze(tmp_path).metrics["has_env_example"] is True
+
+
+@pytest.mark.parametrize("relleno", ["\n", " ", "\t", "A", "export ", "A \n"])
+def test_una_plantilla_enorme_no_atasca_el_analisis(tmp_path, relleno):
+    _escribir(tmp_path, **{"backend/app.py": "x = 1", "backend/.env.example": relleno * (500_000 // len(relleno))})
+
+    inicio = time.perf_counter()
+    PortabilityAnalyzer().analyze(tmp_path)
+
+    assert time.perf_counter() - inicio < 5

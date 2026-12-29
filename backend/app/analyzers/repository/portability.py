@@ -34,7 +34,8 @@ _ENV_ACCESS = re.compile(r"(os\.environ|os\.getenv|process\.env|ENV\[|System\.ge
 # Rutas absolutas de la maquina del autor: rompen la portabilidad.
 _ABSOLUTE_PATH = re.compile(r"['\"](?:[A-Za-z]:\\\\?Users\\\\|/home/|/Users/)[^'\"]{3,}['\"]")
 
-_VARIABLE = re.compile(r"^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=", re.MULTILINE)
+# Sin `\s`, que salta de linea: con un archivo de lineas vacias se atascaba.
+_VARIABLE = re.compile(r"^[ \t]*+(?:export[ \t]++)?([A-Z][A-Z0-9_]*+)[ \t]*+=", re.MULTILINE)
 _PALABRA = re.compile(r"\w+")
 PLANTILLAS_DE_ENTORNO = (".env.example", ".env.sample", ".env.template")
 IAC_FILES = ("terraform", "ansible", "helm", "k8s", "kubernetes")
@@ -46,21 +47,29 @@ def _sin_pruebas_de_rust(texto: str) -> str:
     return "\n".join(linea for linea in codigo.splitlines() if not linea.lstrip().startswith("//"))
 
 
-def _hay_plantilla_de_entorno(repo_dir: Path, codigo: list[str]) -> bool:
-    """En la raiz o en una de las partes: con `backend/` y `frontend/` va dentro.
-
-    Fuera de la raiz tiene que nombrar alguna variable que el codigo use. Una
-    vacia, o la de otro programa, no explica como configurar este.
-    """
-    if any(es_archivo_del_repositorio(repo_dir / n, repo_dir) for n in PLANTILLAS_DE_ENTORNO):
-        return True
+def _variables_de_las_partes(repo_dir: Path) -> set[str]:
+    """Las que nombran las plantillas de `backend/`, `docker/`... fuera de la raiz."""
     variables: set[str] = set()
     for path in archivos_del_repositorio(repo_dir):
-        relativa = path.relative_to(repo_dir)
-        if path.name in PLANTILLAS_DE_ENTORNO and path.is_file() and es_parte_del_proyecto(relativa.parent):
-            variables.update(v.lower() for v in _VARIABLE.findall(leer_texto(path)))
-    # Sin mayusculas: Pydantic declara `jwt_secret` y lee `JWT_SECRET`.
-    return any(not variables.isdisjoint(_PALABRA.findall(texto.lower())) for texto in codigo) if variables else False
+        if path.name not in PLANTILLAS_DE_ENTORNO or not path.is_file():
+            continue
+        carpeta = path.relative_to(repo_dir).parent
+        if es_parte_del_proyecto(carpeta) and not IGNORED_DIRECTORIES.intersection(carpeta.parts):
+            variables.update(_VARIABLE.findall(leer_texto(path)))
+    return variables
+
+
+def _usa_alguna(texto: str, variables: set[str]) -> bool:
+    """Si el codigo nombra una de esas variables, escrita tal cual.
+
+    Pydantic es la excepcion: declara `jwt_secret` y lee `JWT_SECRET`.
+    """
+    if not variables:
+        return False
+    palabras = set(_PALABRA.findall(texto))
+    return not variables.isdisjoint(palabras) or (
+        "BaseSettings" in palabras and any(v.lower() in palabras for v in variables)
+    )
 
 
 class PortabilityAnalyzer:
@@ -70,7 +79,10 @@ class PortabilityAnalyzer:
         files_with_env_config = 0
         hardcoded_paths: list[str] = []
         code_files = 0
-        codigo: list[str] = []
+        # Fuera de la raiz, la plantilla tiene que nombrar algo que el codigo
+        # use: una vacia, o la de otro programa, no explica como configurar este.
+        has_env_example = any(es_archivo_del_repositorio(repo_dir / n, repo_dir) for n in PLANTILLAS_DE_ENTORNO)
+        variables = set() if has_env_example else _variables_de_las_partes(repo_dir)
 
         for path in archivos_del_repositorio(repo_dir):
             if code_files >= MAX_FILES_TO_READ:
@@ -87,7 +99,7 @@ class PortabilityAnalyzer:
             except OSError:
                 continue
             code_files += 1
-            codigo.append(text)
+            has_env_example = has_env_example or _usa_alguna(text, variables)
 
             if _ENV_ACCESS.search(text):
                 files_with_env_config += 1
@@ -101,7 +113,6 @@ class PortabilityAnalyzer:
         # Sin dependencias no hay versiones que bloquear: pedir un lockfile
         # seria pedir un archivo vacio.
         sin_dependencias = not has_lockfile and no_usa_dependencias(repo_dir)
-        has_env_example = _hay_plantilla_de_entorno(repo_dir, codigo)
         has_iac = any((repo_dir / name).exists() for name in IAC_FILES)
 
         metrics = {

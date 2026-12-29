@@ -184,7 +184,7 @@ En un análisis de repositorio terminado, la API (`POST /api/analyses/{id}/sonar
 - Cada subcaracterística lleva su origen: **SonarCloud**, **QalitiRadar** (medido aquí), **Estimado** (aproximación por señales indirectas) o **Sin medir**.
 - Solo en análisis de repositorio (no en los de URL ni combinados) y solo en los puntuados con la versión actual del método: repuntuar una parte de uno antiguo mezclaría dos fórmulas.
 
-(¹) En la raíz, o dentro de cada parte (`backend/`, `apps/web/`…) si entre todas alcanzan al menos a la mitad de los archivos de código. No cuenta lo que hay más adentro, en ejemplos, en paquetes instalados o en carpetas de copias (`static/`, `third_party/`…): suele ser la configuración de una librería ajena.
+(¹) En la raíz, o dentro de cada parte (`backend/`, `apps/web/`…) si entre todas alcanzan al menos a la mitad de los archivos de código. No cuenta lo que hay más adentro, en ejemplos, en paquetes instalados o en carpetas de copias (`static/`, `third_party/`…): suele ser la configuración de una librería ajena. Límite conocido: una librería copiada en otra carpeta de primer o segundo nivel (`lib/editor/`, `js/editor/`) sí cuenta si ella sola llega a la mitad del código.
 
 **Cobertura de lenguajes.** El análisis de la calidad del código (funciones, comentarios, anidamiento, tipos, duplicación) solo entiende **Python, JavaScript y TypeScript**; el de estructura (tamaño de archivos, carpetas, linter) ve todos. En un repositorio en Java, Go, Ruby o Rust, buena parte de la mantenibilidad sale entonces de una porción pequeña del código. No se amplía el soporte, pero se hace visible:
 
